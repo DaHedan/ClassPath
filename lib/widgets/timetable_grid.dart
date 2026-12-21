@@ -150,14 +150,6 @@ class _TimetableGridState extends State<TimetableGrid>
   /// 网格模式（单周 / 本学期）的纵向滚动控制器：日期列区上下滚动。
   final ScrollController _gridVScroll = ScrollController();
 
-  /// 网格模式固定表头行 / 固定节次列的滚动控制器：
-  /// 表头随日期列横向联动，节次列随日期列区纵向联动。
-  final ScrollController _headerHScroll = ScrollController();
-  final ScrollController _labelVScroll = ScrollController();
-
-  /// 联动滚动时防止两个滚动控制器互相回调。
-  bool _syncingGridScroll = false;
-
   /// 当天卡片是否已按当前时间定位过纵向位置（切换课程表/周次/进入聚焦视图后重置）。
   bool _focusPositionsApplied = false;
 
@@ -235,64 +227,12 @@ class _TimetableGridState extends State<TimetableGrid>
       ..value = _pageValue
       ..addListener(_onPageAnimTick);
     _weekTransitionAnim = AnimationController.unbounded(vsync: this);
-    _attachScrollSync();
     _centerTodayAfterFrame();
-  }
-
-  /// 挂接网格模式的滚动联动：表头横向、左侧节次列纵向跟随日期列区。
-  void _attachScrollSync() {
-    widget.controller.hScroll.addListener(_syncHeaderFromBody);
-    _headerHScroll.addListener(_syncBodyFromHeader);
-    _gridVScroll.addListener(_syncLabelFromBody);
-    _labelVScroll.addListener(_syncBodyFromLabel);
-  }
-
-  void _detachScrollSync() {
-    widget.controller.hScroll.removeListener(_syncHeaderFromBody);
-    _headerHScroll.removeListener(_syncBodyFromHeader);
-    _gridVScroll.removeListener(_syncLabelFromBody);
-    _labelVScroll.removeListener(_syncBodyFromLabel);
-  }
-
-  void _syncHeaderFromBody() {
-    final body = widget.controller.hScroll;
-    if (!body.hasClients || !_headerHScroll.hasClients) return;
-    _syncScrollTo(_headerHScroll, body.offset);
-  }
-
-  void _syncBodyFromHeader() {
-    final body = widget.controller.hScroll;
-    if (!body.hasClients || !_headerHScroll.hasClients) return;
-    _syncScrollTo(body, _headerHScroll.offset);
-  }
-
-  void _syncLabelFromBody() {
-    if (!_gridVScroll.hasClients || !_labelVScroll.hasClients) return;
-    _syncScrollTo(_labelVScroll, _gridVScroll.offset);
-  }
-
-  void _syncBodyFromLabel() {
-    if (!_gridVScroll.hasClients || !_labelVScroll.hasClients) return;
-    _syncScrollTo(_gridVScroll, _labelVScroll.offset);
-  }
-
-  /// 把 [target] 滚到 [offset]（夹到自身可滚动范围，微差忽略避免来回触发）。
-  void _syncScrollTo(ScrollController target, double offset) {
-    if (_syncingGridScroll || !target.hasClients) return;
-    final clamped = offset.clamp(0.0, target.position.maxScrollExtent);
-    if ((target.offset - clamped).abs() < 0.01) return;
-    _syncingGridScroll = true;
-    target.jumpTo(clamped);
-    _syncingGridScroll = false;
   }
 
   @override
   void didUpdateWidget(TimetableGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.hScroll.removeListener(_syncHeaderFromBody);
-      widget.controller.hScroll.addListener(_syncHeaderFromBody);
-    }
     // 切换课程表、切换显示模式或切换周次后，都重新把视图定位到当天。
     // 注意：不要按“所选周课程最集中的列”定位——课程集中在周一时居中偏移为负，
     // 被 clamp 到 0 会导致视图贴左（用户反馈的“跑左边”问题）。
@@ -675,13 +615,10 @@ class _TimetableGridState extends State<TimetableGrid>
 
   @override
   void dispose() {
-    _detachScrollSync();
     _pageAnim.dispose();
     _weekTransitionAnim.dispose();
     _dayVScroll.dispose();
     _gridVScroll.dispose();
-    _headerHScroll.dispose();
-    _labelVScroll.dispose();
     super.dispose();
   }
 
@@ -831,9 +768,11 @@ class _TimetableGridState extends State<TimetableGrid>
     int headerWeek,
     Map<String, List<_CellEntry>> cellMap,
   ) {
+    final hScroll = widget.controller.hScroll;
     return Column(
       children: [
-        // 固定表头行：不参与纵向滚动；日期格用独立横向滚动与下方日期列同步。
+        // 固定表头行：不参与纵向滚动；日期格被动跟随日期列区的横向偏移，
+        // 包括越界回弹期间的偏移，避免表头与日期列错位。
         Row(
           children: [
             SizedBox(
@@ -850,20 +789,41 @@ class _TimetableGridState extends State<TimetableGrid>
               ),
             ),
             Expanded(
-              child: ClipRect(
-                child: SingleChildScrollView(
-                  controller: _headerHScroll,
-                  scrollDirection: Axis.horizontal,
-                  physics: const _ZoomWheelPhysics(),
-                  child: Row(
-                    children: [
-                      for (var w = 1; w <= 7; w++)
-                        SizedBox(
-                          width: _dayWidths[w - 1],
-                          height: _headerH,
-                          child: _buildHeaderCell(w, headerWeek, theme),
+              child: SizedBox(
+                height: _headerH,
+                child: ClipRect(
+                  child: _ScrollForwarder(
+                    controller: hScroll,
+                    axis: Axis.horizontal,
+                    child: AnimatedBuilder(
+                      animation: hScroll,
+                      builder: (context, child) {
+                        final offset =
+                            hScroll.hasClients ? hScroll.offset : 0.0;
+                        return Transform.translate(
+                          offset: Offset(-offset, 0),
+                          child: child,
+                        );
+                      },
+                      child: OverflowBox(
+                        alignment: Alignment.topLeft,
+                        minWidth: 0,
+                        maxWidth: double.infinity,
+                        minHeight: _headerH,
+                        maxHeight: _headerH,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var w = 1; w <= 7; w++)
+                              SizedBox(
+                                width: _dayWidths[w - 1],
+                                height: _headerH,
+                                child: _buildHeaderCell(w, headerWeek, theme),
+                              ),
+                          ],
                         ),
-                    ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -872,20 +832,42 @@ class _TimetableGridState extends State<TimetableGrid>
         ),
         Expanded(
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 固定节次列：不参与横向滚动，纵向位置与右侧日期列区同步。
+              // 固定节次列：不参与横向滚动，被动跟随日期列区的纵向偏移，
+              // 同样跟着越界回弹一起移动。
               SizedBox(
                 width: _labelW,
-                child: SingleChildScrollView(
-                  controller: _labelVScroll,
-                  physics: const _ZoomWheelPhysics(),
-                  child: _buildLabelColumn(theme),
+                child: ClipRect(
+                  child: _ScrollForwarder(
+                    controller: _gridVScroll,
+                    axis: Axis.vertical,
+                    child: AnimatedBuilder(
+                      animation: _gridVScroll,
+                      builder: (context, child) {
+                        final offset = _gridVScroll.hasClients
+                            ? _gridVScroll.offset
+                            : 0.0;
+                        return Transform.translate(
+                          offset: Offset(0, -offset),
+                          child: child,
+                        );
+                      },
+                      child: OverflowBox(
+                        alignment: Alignment.topLeft,
+                        minWidth: _labelW,
+                        maxWidth: _labelW,
+                        minHeight: 0,
+                        maxHeight: double.infinity,
+                        child: _buildLabelColumn(theme),
+                      ),
+                    ),
+                  ),
                 ),
               ),
               Expanded(
                 child: SingleChildScrollView(
-                  controller: widget.controller.hScroll,
+                  controller: hScroll,
                   scrollDirection: Axis.horizontal,
                   physics: const _ZoomWheelPhysics(),
                   child: SingleChildScrollView(
@@ -2000,15 +1982,19 @@ class _TimetableGridState extends State<TimetableGrid>
   }
 }
 
-/// 网格缩放用的滚动物理：按住 Ctrl/Cmd 时拒绝消费指针滚轮事件，
-/// 让事件冒泡到外层 Listener 的 [_onPointerSignal] 做缩放；
-/// 普通滚轮（垂直滚动）与拖动滚动不受影响。
+/// 网格缩放 + 越界回弹用的滚动物理：
+/// - 按住 Ctrl/Cmd 时拒绝消费指针滚轮事件，让事件冒泡到外层 Listener
+///   的 [_onPointerSignal] 做缩放；
+/// - 普通滚轮与拖动在边缘使用 [BouncingScrollPhysics] 的橡皮筋回弹，
+///   松手后带速度地弹回边界（Windows/Android 默认是 Clamping，没有回弹）。
 class _ZoomWheelPhysics extends ScrollPhysics {
   const _ZoomWheelPhysics({super.parent});
 
   @override
   _ZoomWheelPhysics applyTo(ScrollPhysics? ancestor) {
-    return _ZoomWheelPhysics(parent: buildParent(ancestor));
+    return _ZoomWheelPhysics(
+      parent: BouncingScrollPhysics(parent: buildParent(ancestor)),
+    );
   }
 
   @override
@@ -2018,6 +2004,77 @@ class _ZoomWheelPhysics extends ScrollPhysics {
       return false;
     }
     return super.shouldAcceptUserOffset(position);
+  }
+}
+
+/// 让固定的表头行 / 节次列继续响应拖动：把拖动和松手速度转发给主滚动区，
+/// 自身只被动显示主滚动区的偏移（含越界回弹），不另起滚动位置。
+class _ScrollForwarder extends StatefulWidget {
+  const _ScrollForwarder({
+    required this.controller,
+    required this.axis,
+    required this.child,
+  });
+
+  final ScrollController controller;
+  final Axis axis;
+  final Widget child;
+
+  @override
+  State<_ScrollForwarder> createState() => _ScrollForwarderState();
+}
+
+class _ScrollForwarderState extends State<_ScrollForwarder> {
+  Drag? _drag;
+
+  void _handleStart(DragStartDetails details) {
+    final controller = widget.controller;
+    if (!controller.hasClients) return;
+    final position = controller.position;
+    if (position is! ScrollPositionWithSingleContext) return;
+    _drag?.cancel();
+    _drag = position.drag(details, _handleDragEnded);
+  }
+
+  void _handleUpdate(DragUpdateDetails details) => _drag?.update(details);
+
+  void _handleEnd(DragEndDetails details) {
+    final drag = _drag;
+    _drag = null;
+    drag?.end(details);
+  }
+
+  void _handleCancel() {
+    final drag = _drag;
+    _drag = null;
+    drag?.cancel();
+  }
+
+  void _handleDragEnded() {
+    _drag = null;
+  }
+
+  @override
+  void dispose() {
+    _handleCancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final horizontal = widget.axis == Axis.horizontal;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragStart: horizontal ? _handleStart : null,
+      onHorizontalDragUpdate: horizontal ? _handleUpdate : null,
+      onHorizontalDragEnd: horizontal ? _handleEnd : null,
+      onHorizontalDragCancel: horizontal ? _handleCancel : null,
+      onVerticalDragStart: horizontal ? null : _handleStart,
+      onVerticalDragUpdate: horizontal ? null : _handleUpdate,
+      onVerticalDragEnd: horizontal ? null : _handleEnd,
+      onVerticalDragCancel: horizontal ? null : _handleCancel,
+      child: widget.child,
+    );
   }
 }
 
