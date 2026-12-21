@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/course.dart';
+import '../models/schedule.dart';
 import '../services/schedule_math.dart';
 import '../state/app_state.dart';
 import 'course_form_page.dart';
@@ -9,56 +10,68 @@ import 'course_form_page.dart';
 /// 课程详情页：展示某门课程的全部信息，并可编辑/删除。
 ///
 /// 编辑保存后通过 AppState 监听实时刷新（按 uid 重新解析最新课程对象）。
-class CourseDetailPage extends StatelessWidget {
+class CourseDetailPage extends StatefulWidget {
   final Course course;
 
   const CourseDetailPage({super.key, required this.course});
+
+  @override
+  State<CourseDetailPage> createState() => _CourseDetailPageState();
+}
+
+class _CourseDetailPageState extends State<CourseDetailPage> {
+  /// 正在删除：锁定编辑/删除按钮，防止重复删除。
+  bool _deleting = false;
+
+  Future<void> _delete(Course c) async {
+    if (_deleting) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除课程'),
+        content: Text('确定删除课程「${c.name}」吗？'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('删除')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _deleting = true);
+    try {
+      await context.read<AppState>().deleteCourse(c.uid);
+      if (mounted) Navigator.pop(context);
+    } finally {
+      if (mounted && _deleting) setState(() => _deleting = false);
+    }
+  }
+
+  void _openEdit(Course c, Schedule? schedule) {
+    if (schedule == null || _deleting) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CourseFormPage(schedule: schedule, course: c),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final theme = Theme.of(context);
     // 从全局状态按 uid 重新解析，保证编辑保存后立即显示最新内容。
-    final c = app.courses.where((e) => e.uid == course.uid).firstOrNull ??
-        course;
-
-    Future<void> delete() async {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('删除课程'),
-          content: Text('确定删除课程「${c.name}」吗？'),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('取消')),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('删除')),
-          ],
-        ),
-      );
-      if (ok == true) {
-        await app.deleteCourse(c.uid);
-        if (context.mounted) Navigator.pop(context);
-      }
-    }
+    final c = app.courses.where((e) => e.uid == widget.course.uid).firstOrNull ??
+        widget.course;
 
     final schedule = app.schedules
             .where((s) => s.id == c.scheduleId)
             .firstOrNull ??
         app.activeSchedule;
-
-    void openEdit() {
-      final s = schedule;
-      if (s == null) return;
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => CourseFormPage(schedule: s, course: c),
-        ),
-      );
-    }
 
     return Scaffold(
       appBar: AppBar(
@@ -67,12 +80,18 @@ class CourseDetailPage extends StatelessWidget {
           IconButton(
             tooltip: '编辑',
             icon: const Icon(Icons.edit_outlined),
-            onPressed: openEdit,
+            onPressed: _deleting ? null : () => _openEdit(c, schedule),
           ),
           IconButton(
             tooltip: '删除',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: delete,
+            icon: _deleting
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.delete_outline),
+            onPressed: _deleting ? null : () => _delete(c),
           ),
         ],
       ),

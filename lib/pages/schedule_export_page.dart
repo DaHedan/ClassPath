@@ -47,6 +47,19 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
   /// 保证"软件里看到的"和"保存出去的"完全一致。
   Uint8List? _displayQrPng;
 
+  /// 正在保存/分享：锁定按钮，防止重复触发。
+  bool _busy = false;
+
+  Future<void> _runBusy(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -70,7 +83,7 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
 
   /// 弹出「分享内容」选择弹窗；确认后按新选项重新生成二维码与数据。
   Future<void> _openOptions() async {
-    if (!mounted) return;
+    if (!mounted || _busy) return;
     final result = await showDialog<ShareOptions>(
       context: context,
       barrierDismissible: false,
@@ -139,32 +152,32 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
     );
   }
 
-  Future<void> _saveFile() async {
-    final bytes = Uint8List.fromList(utf8.encode(_json));
-    final path = await saveBytesToDisk(
-      bytes: bytes,
-      fileName: _fileName,
-      allowedExtensions: ['json'],
-      dialogTitle: '保存课程表',
-    );
-    if (path != null && mounted) {
-      _showSnack('已保存到 $path');
-    }
-  }
+  Future<void> _saveFile() => _runBusy(() async {
+        final bytes = Uint8List.fromList(utf8.encode(_json));
+        final path = await saveBytesToDisk(
+          bytes: bytes,
+          fileName: _fileName,
+          allowedExtensions: ['json'],
+          dialogTitle: '保存课程表',
+        );
+        if (path != null && mounted) {
+          _showSnack('已保存到 $path');
+        }
+      });
 
   /// 手机端：把 .json 写入内存文件后调起系统分享面板，可选择应用发送。
-  Future<void> _shareJson() async {
-    final bytes = Uint8List.fromList(utf8.encode(_json));
-    final box = context.findRenderObject() as RenderBox?;
-    await shareBytesToSystem(
-      bytes: bytes,
-      fileName: _fileName,
-      mimeType: 'application/json',
-      text: '课途课程表：${widget.schedule.name}',
-      sharePositionOrigin:
-          box == null ? null : box.localToGlobal(Offset.zero) & box.size,
-    );
-  }
+  Future<void> _shareJson() => _runBusy(() async {
+        final bytes = Uint8List.fromList(utf8.encode(_json));
+        final box = context.findRenderObject() as RenderBox?;
+        await shareBytesToSystem(
+          bytes: bytes,
+          fileName: _fileName,
+          mimeType: 'application/json',
+          text: '课途课程表：${widget.schedule.name}',
+          sharePositionOrigin:
+              box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+        );
+      });
 
   /// 离屏绘制完整分享卡片（软件图标 + 软件名 + 课程表名称 + 二维码 + 提示），
   /// 以 3 倍分辨率绘制后输出 PNG 字节，不依赖 widget 渲染。
@@ -185,19 +198,20 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
     );
   }
 
-  Future<void> _saveImage() async {
-    final bytes = await _renderShareCardPng();
-    if (bytes == null || !mounted) return;
-    // 手机端存进相册，桌面端另存为。
-    final msg = await saveImageBytes(
-      bytes: bytes,
-      fileName: '${widget.schedule.name}_课表二维码.png',
-    );
-    if (msg.isNotEmpty && mounted) _showSnack(msg);
-  }
+  Future<void> _saveImage() => _runBusy(() async {
+        final bytes = await _renderShareCardPng();
+        if (bytes == null || !mounted) return;
+        // 手机端存进相册，桌面端另存为。
+        final msg = await saveImageBytes(
+          bytes: bytes,
+          fileName: '${widget.schedule.name}_课表二维码.png',
+        );
+        if (msg.isNotEmpty && mounted) _showSnack(msg);
+      });
 
   /// 手机端：弹出分享面板分享课程表数据文件（json）。
   Future<void> _openShareSheet() async {
+    if (_busy) return;
     await showShareSheet(
       context,
       title: widget.schedule.name,
@@ -212,7 +226,14 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
 
   /// 手机端：弹出分享面板分享二维码图片。
   Future<void> _openShareImageSheet() async {
-    final bytes = await _renderShareCardPng();
+    if (_busy) return;
+    setState(() => _busy = true);
+    Uint8List? bytes;
+    try {
+      bytes = await _renderShareCardPng();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
     if (bytes == null || !mounted) return;
     await showShareSheet(
       context,
@@ -227,19 +248,19 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
   }
 
   /// 把二维码 PNG 通过系统分享面板发送。
-  Future<void> _shareImage() async {
-    final bytes = await _renderShareCardPng();
-    if (bytes == null) return;
-    final box = context.findRenderObject() as RenderBox?;
-    await shareBytesToSystem(
-      bytes: bytes,
-      fileName: '${widget.schedule.name}_课表二维码.png',
-      mimeType: 'image/png',
-      text: '课途课程表二维码：${widget.schedule.name}',
-      sharePositionOrigin:
-          box == null ? null : box.localToGlobal(Offset.zero) & box.size,
-    );
-  }
+  Future<void> _shareImage() => _runBusy(() async {
+        final bytes = await _renderShareCardPng();
+        if (bytes == null || !mounted) return;
+        final box = context.findRenderObject() as RenderBox?;
+        await shareBytesToSystem(
+          bytes: bytes,
+          fileName: '${widget.schedule.name}_课表二维码.png',
+          mimeType: 'image/png',
+          text: '课途课程表二维码：${widget.schedule.name}',
+          sharePositionOrigin:
+              box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+        );
+      });
 
   void _showSnack(String msg) {
     ScaffoldMessenger.of(context)
@@ -283,7 +304,7 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
                 style: const TextStyle(fontSize: 12),
               ),
               trailing: const Icon(Icons.chevron_right, size: 20),
-              onTap: _openOptions,
+              onTap: _busy ? null : _openOptions,
             ),
           ),
           const SizedBox(height: 16),
@@ -360,21 +381,31 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
           ),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: _isMobile ? _openShareSheet : _saveFile,
-            icon: Icon(
-              _isMobile ? Icons.share_outlined : Icons.download_outlined,
-            ),
-            label: Text(_isMobile ? '分享数据文件' : '保存数据文件'),
+            onPressed: _busy
+                ? null
+                : (_isMobile ? _openShareSheet : _saveFile),
+            icon: _busy
+                ? const _ButtonSpinner()
+                : Icon(
+                    _isMobile ? Icons.share_outlined : Icons.download_outlined,
+                  ),
+            label: Text(_busy
+                ? '处理中…'
+                : (_isMobile ? '分享数据文件' : '保存数据文件')),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: _qrUsable
-                ? (_isMobile ? _openShareImageSheet : _saveImage)
-                : null,
-            icon: Icon(
-              _isMobile ? Icons.qr_code_2_outlined : Icons.image_outlined,
-            ),
-            label: Text(_isMobile ? '分享二维码' : '保存二维码图片'),
+            onPressed: (_busy || !_qrUsable)
+                ? null
+                : (_isMobile ? _openShareImageSheet : _saveImage),
+            icon: _busy
+                ? const _ButtonSpinner()
+                : Icon(
+                    _isMobile ? Icons.qr_code_2_outlined : Icons.image_outlined,
+                  ),
+            label: Text(_busy
+                ? '处理中…'
+                : (_isMobile ? '分享二维码' : '保存二维码图片')),
           ),
           const SizedBox(height: 12),
           Text(
@@ -391,6 +422,23 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
 
   static String _dateText(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}
+
+/// 按钮禁用/加载时的转圈图标。
+class _ButtonSpinner extends StatelessWidget {
+  const _ButtonSpinner();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 18,
+      height: 18,
+      child: CircularProgressIndicator(
+        strokeWidth: 2,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
 }
 
 /// 分享内容选择弹窗：勾选随课程表一起分享的可选内容，

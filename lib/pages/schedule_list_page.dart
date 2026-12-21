@@ -28,24 +28,37 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
   bool _selecting = false;
   final Set<String> _selected = {};
 
-  void _setSelecting(bool on) => setState(() {
-        _selecting = on;
-        _selected.clear();
-      });
+  /// 正在删除课程表：锁定删除与列表操作，防止重复提交。
+  bool _deleting = false;
+
+  void _setSelecting(bool on) {
+    if (_deleting) return;
+    setState(() {
+      _selecting = on;
+      _selected.clear();
+    });
+  }
 
   /// 长按 / 右键某张课程表：进入多选并勾上它。
-  void _enterSelecting(String id) => setState(() {
-        _selecting = true;
-        _selected
-          ..clear()
-          ..add(id);
-      });
+  void _enterSelecting(String id) {
+    if (_deleting) return;
+    setState(() {
+      _selecting = true;
+      _selected
+        ..clear()
+        ..add(id);
+    });
+  }
 
-  void _toggle(String id) => setState(() {
-        if (!_selected.remove(id)) _selected.add(id);
-      });
+  void _toggle(String id) {
+    if (_deleting) return;
+    setState(() {
+      if (!_selected.remove(id)) _selected.add(id);
+    });
+  }
 
   Future<void> _deleteSelected() async {
+    if (_deleting) return;
     final ids = _selected.toList();
     if (ids.isEmpty) return;
     final ok = await showDialog<bool>(
@@ -69,12 +82,21 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
       ),
     );
     if (ok != true || !mounted) return;
-    await context.read<AppState>().deleteSchedules(ids);
-    if (!mounted) return;
-    _setSelecting(false);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('已删除 ${ids.length} 张课程表')));
+    setState(() => _deleting = true);
+    try {
+      await context.read<AppState>().deleteSchedules(ids);
+      if (!mounted) return;
+      setState(() {
+        _deleting = false;
+        _selecting = false;
+        _selected.clear();
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('已删除 ${ids.length} 张课程表')));
+    } finally {
+      if (mounted && _deleting) setState(() => _deleting = false);
+    }
   }
 
   @override
@@ -85,6 +107,7 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
     final allSelected = allIds.isNotEmpty && _selected.length == allIds.length;
 
     Future<void> confirmDelete(String id, String name) async {
+      if (_deleting) return;
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -102,7 +125,13 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
           ],
         ),
       );
-      if (ok == true) await app.deleteSchedule(id);
+      if (ok != true || !mounted) return;
+      setState(() => _deleting = true);
+      try {
+        await app.deleteSchedule(id);
+      } finally {
+        if (mounted && _deleting) setState(() => _deleting = false);
+      }
     }
 
     return Scaffold(
@@ -111,7 +140,7 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
             ? IconButton(
                 tooltip: '退出多选',
                 icon: const Icon(Icons.close),
-                onPressed: () => _setSelecting(false),
+                onPressed: _deleting ? null : () => _setSelecting(false),
               )
             : null,
         title: _selecting
@@ -120,19 +149,29 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
         actions: _selecting
             ? [
                 TextButton(
-                  onPressed: allSelected
-                      ? () => setState(_selected.clear)
-                      : () => setState(() {
-                            _selected
-                              ..clear()
-                              ..addAll(allIds);
-                          }),
+                  onPressed: _deleting
+                      ? null
+                      : (allSelected
+                          ? () => setState(_selected.clear)
+                          : () => setState(() {
+                                _selected
+                                  ..clear()
+                                  ..addAll(allIds);
+                              })),
                   child: Text(allSelected ? '取消全选' : '全选'),
                 ),
                 IconButton(
                   tooltip: '删除所选',
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: _selected.isEmpty ? null : _deleteSelected,
+                  icon: _deleting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.delete_outline),
+                  onPressed: (_deleting || _selected.isEmpty)
+                      ? null
+                      : _deleteSelected,
                 ),
               ]
             : [
@@ -145,6 +184,12 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
                   ),
                 ),
               ],
+        bottom: _deleting
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(4),
+                child: LinearProgressIndicator(minHeight: 4),
+              )
+            : null,
       ),
       body: app.schedules.isEmpty
           ? Center(
@@ -185,6 +230,7 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
                       if (!_selecting)
                         ReorderableDragStartListener(
                           index: index,
+                          enabled: !_deleting,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 2),
                             child: Icon(
@@ -198,7 +244,7 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
                       Expanded(
                         // 桌面端用右键等同长按，进入多选。
                         child: GestureDetector(
-                          onSecondaryTap: _selecting
+                          onSecondaryTap: (_selecting || _deleting)
                               ? null
                               : () => _enterSelecting(s.id),
                           child: ListTile(
@@ -208,7 +254,9 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
                             leading: _selecting
                                 ? Checkbox(
                                     value: _selected.contains(s.id),
-                                    onChanged: (_) => _toggle(s.id),
+                                    onChanged: _deleting
+                                        ? null
+                                        : (_) => _toggle(s.id),
                                     visualDensity: VisualDensity.compact,
                                     materialTapTargetSize:
                                         MaterialTapTargetSize.shrinkWrap,
@@ -216,8 +264,9 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
                                 : Radio<String>(
                                     value: s.id,
                                     groupValue: activeId,
-                                    onChanged: (_) =>
-                                        app.setActiveSchedule(s.id),
+                                    onChanged: _deleting
+                                        ? null
+                                        : (_) => app.setActiveSchedule(s.id),
                                   ),
                             title: Text(
                               s.name,
@@ -229,20 +278,23 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
                               style: const TextStyle(fontSize: 12),
                             ),
                             isThreeLine: false,
-                            onTap: () {
-                              if (_selecting) {
-                                _toggle(s.id);
-                                return;
-                              }
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => ScheduleFormPage(schedule: s),
-                                ),
-                              );
-                            },
+                            onTap: _deleting
+                                ? null
+                                : () {
+                                    if (_selecting) {
+                                      _toggle(s.id);
+                                      return;
+                                    }
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            ScheduleFormPage(schedule: s),
+                                      ),
+                                    );
+                                  },
                             // 长按即进入多选，省掉一个「多选」按钮。
-                            onLongPress: _selecting
+                            onLongPress: (_selecting || _deleting)
                                 ? null
                                 : () => _enterSelecting(s.id),
                             // 分享/编辑/删除收进「更多」菜单，避免三个按钮挤占
@@ -251,6 +303,7 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
                                 ? null
                                 : PopupMenuButton<String>(
                                     tooltip: '更多操作',
+                                    enabled: !_deleting,
                                     onSelected: (v) {
                                       if (v == 'share') {
                                         Navigator.push(
@@ -329,20 +382,26 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
             children: [
               FloatingActionButton.extended(
                 heroTag: 'fab_new_schedule',
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const ScheduleFormPage()),
-                ),
+                onPressed: _deleting
+                    ? null
+                    : () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const ScheduleFormPage()),
+                        ),
                 icon: const Icon(Icons.add),
                 label: const Text('新建课程表'),
               ),
               const SizedBox(width: 12),
               FloatingActionButton.extended(
                 heroTag: 'fab_import_schedule',
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const ScheduleImportPage()),
-                ),
+                onPressed: _deleting
+                    ? null
+                    : () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const ScheduleImportPage()),
+                        ),
                 icon: const Icon(Icons.file_download_outlined),
                 label: const Text('导入课程表'),
               ),
@@ -373,30 +432,46 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
   bool _selecting = false;
   final Set<String> _selected = {};
 
-  void _setSelecting(bool on) => setState(() {
-        _selecting = on;
-        _selected.clear();
-      });
+  /// 正在删除课程：锁定删除与列表操作，防止重复提交。
+  bool _deleting = false;
+
+  void _setSelecting(bool on) {
+    if (_deleting) return;
+    setState(() {
+      _selecting = on;
+      _selected.clear();
+    });
+  }
 
   /// 长按某门课：进入多选模式并勾上它。
-  void _enterSelecting(Course c) => setState(() {
-        _selecting = true;
-        _selected
-          ..clear()
-          ..add(c.uid);
-      });
+  void _enterSelecting(Course c) {
+    if (_deleting) return;
+    setState(() {
+      _selecting = true;
+      _selected
+        ..clear()
+        ..add(c.uid);
+    });
+  }
 
-  void _toggle(Course c) => setState(() {
-        if (!_selected.remove(c.uid)) _selected.add(c.uid);
-      });
+  void _toggle(Course c) {
+    if (_deleting) return;
+    setState(() {
+      if (!_selected.remove(c.uid)) _selected.add(c.uid);
+    });
+  }
 
-  void _selectAll() => setState(() {
-        _selected
-          ..clear()
-          ..addAll(widget.courses.map((c) => c.uid));
-      });
+  void _selectAll() {
+    if (_deleting) return;
+    setState(() {
+      _selected
+        ..clear()
+        ..addAll(widget.courses.map((c) => c.uid));
+    });
+  }
 
   Future<void> _deleteSelected() async {
+    if (_deleting) return;
     final uids = _selected.toList();
     if (uids.isEmpty) return;
     final ok = await showDialog<bool>(
@@ -417,12 +492,21 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
       ),
     );
     if (ok != true || !mounted) return;
-    await context.read<AppState>().deleteCourses(uids);
-    if (!mounted) return;
-    _setSelecting(false);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('已删除 ${uids.length} 门课程')));
+    setState(() => _deleting = true);
+    try {
+      await context.read<AppState>().deleteCourses(uids);
+      if (!mounted) return;
+      setState(() {
+        _deleting = false;
+        _selecting = false;
+        _selected.clear();
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('已删除 ${uids.length} 门课程')));
+    } finally {
+      if (mounted && _deleting) setState(() => _deleting = false);
+    }
   }
 
   /// 地点紧凑文本：楼宇与房号之间不加空格（如「第一教学楼A101」）。
@@ -487,7 +571,7 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
                 ),
                 if (_selecting)
                   TextButton(
-                    onPressed: () => _setSelecting(false),
+                    onPressed: _deleting ? null : () => _setSelecting(false),
                     style: TextButton.styleFrom(
                       minimumSize: const Size(0, 30),
                       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -500,8 +584,9 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
                   )
                 else
                   IconButton(
-                    onPressed: () =>
-                        showAddCourseFlow(context, widget.schedule),
+                    onPressed: _deleting
+                        ? null
+                        : () => showAddCourseFlow(context, widget.schedule),
                     tooltip: '添加课程',
                     icon: const Icon(Icons.add),
                     iconSize: 20,
@@ -521,14 +606,21 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
                 ),
               ],
             ),
+            if (_deleting)
+              const Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: LinearProgressIndicator(minHeight: 3),
+              ),
             if (_selecting) ...[
               const SizedBox(height: 4),
               Row(
                 children: [
                   TextButton(
-                    onPressed: allSelected
-                        ? () => setState(_selected.clear)
-                        : _selectAll,
+                    onPressed: _deleting
+                        ? null
+                        : (allSelected
+                            ? () => setState(_selected.clear)
+                            : _selectAll),
                     style: TextButton.styleFrom(
                       minimumSize: const Size(0, 30),
                       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -541,12 +633,29 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
                   ),
                   const Spacer(),
                   FilledButton.tonal(
-                    onPressed: _selected.isEmpty ? null : _deleteSelected,
+                    onPressed: (_deleting || _selected.isEmpty)
+                        ? null
+                        : _deleteSelected,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 34),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    child: Text('删除所选（${_selected.length}）'),
+                    child: _deleting
+                        ? const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                              SizedBox(width: 6),
+                              Text('删除中…'),
+                            ],
+                          )
+                        : Text('删除所选（${_selected.length}）'),
                   ),
                 ],
               ),
@@ -585,7 +694,8 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
                       if (_selecting)
                         Checkbox(
                           value: _selected.contains(c.uid),
-                          onChanged: (_) => _toggle(c),
+                          onChanged:
+                              _deleting ? null : (_) => _toggle(c),
                           visualDensity: VisualDensity.compact,
                           materialTapTargetSize:
                               MaterialTapTargetSize.shrinkWrap,
@@ -594,6 +704,7 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
                         // 拖动拇指：按住即可调整课程顺序。
                         ReorderableDragStartListener(
                           index: index,
+                          enabled: !_deleting,
                           child: Padding(
                             padding: const EdgeInsets.only(right: 4),
                             child: Icon(
@@ -620,20 +731,24 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
     final theme = Theme.of(context);
     final detail = _detailOf(c);
     return InkWell(
-      onTap: () {
-        if (_selecting) {
-          _toggle(c);
-          return;
-        }
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => CourseDetailPage(course: c)),
-        );
-      },
+      onTap: _deleting
+          ? null
+          : () {
+              if (_selecting) {
+                _toggle(c);
+                return;
+              }
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => CourseDetailPage(course: c)),
+              );
+            },
       // 长按任意一门课即进入多选，省掉一个「多选」按钮；
       // 桌面端长按鼠标别扭，右键等同长按（触屏不会触发二次点击，手机端无影响）。
-      onLongPress: _selecting ? null : () => _enterSelecting(c),
-      onSecondaryTap: _selecting ? null : () => _enterSelecting(c),
+      onLongPress:
+          (_selecting || _deleting) ? null : () => _enterSelecting(c),
+      onSecondaryTap:
+          (_selecting || _deleting) ? null : () => _enterSelecting(c),
       borderRadius: BorderRadius.circular(6),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),

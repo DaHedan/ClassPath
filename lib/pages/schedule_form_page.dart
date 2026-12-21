@@ -33,6 +33,9 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
   /// 是否有未保存的修改：退出时（返回/手势/ESC）弹出确认。
   bool _dirty = false;
 
+  /// 正在保存：锁定保存按钮，防止重复写入。
+  bool _saving = false;
+
   /// 楼宇多选删除模式：长按（桌面端右键）某个楼宇进入。
   bool _selectingBuildings = false;
   final Set<Building> _selectedBuildings = {};
@@ -201,8 +204,11 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
     _snack('已删除 $count 栋楼宇');
   }
 
-  void _save() async {
-    final name = _nameCtrl.text.trim();
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
       _snack('请输入课程表名称');
       return;
@@ -274,14 +280,20 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
       for (var y = firstMonday.year; y <= lastDay.year; y++) y
     ];
     app.refreshHolidays(years);
-    if (mounted) {
-      // 先等主页完成重建与布局，再退出表单页：
-      // 若课程表网格在路由退出动画期间才首次构建/滚动定位，
-      // 会与桌面端鼠标事件处理竞争，触发框架的 mouse_tracker 断言。
-      // 同时清除未保存标记，让 PopScope 放行退出。
-      setState(() => _dirty = false);
-      await WidgetsBinding.instance.endOfFrame;
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        // 先等主页完成重建与布局，再退出表单页：
+        // 若课程表网格在路由退出动画期间才首次构建/滚动定位，
+        // 会与桌面端鼠标事件处理竞争，触发框架的 mouse_tracker 断言。
+        // 同时清除未保存标记，让 PopScope 放行退出。
+        setState(() {
+          _dirty = false;
+          _saving = false;
+        });
+        await WidgetsBinding.instance.endOfFrame;
+        if (mounted) Navigator.pop(context);
+      }
+    } finally {
+      if (mounted && _saving) setState(() => _saving = false);
     }
   }
 
@@ -555,11 +567,27 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: FilledButton(
-            onPressed: _save,
+            onPressed: _saving ? null : _save,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
             ),
-            child: const Text('保存'),
+            child: _saving
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Text('保存中…'),
+                    ],
+                  )
+                : const Text('保存'),
           ),
         ),
       ),

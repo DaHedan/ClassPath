@@ -103,6 +103,9 @@ class _CourseFormPageState extends State<CourseFormPage> {
   /// 是否有未保存的修改：退出时（返回/手势/ESC）弹出确认。
   bool _dirty = false;
 
+  /// 正在保存：锁定保存按钮，防止重复写入。
+  bool _saving = false;
+
   Schedule get schedule => widget.schedule;
 
   @override
@@ -257,7 +260,10 @@ class _CourseFormPageState extends State<CourseFormPage> {
   }
 
   Future<void> _save() async {
-    final name = _nameCtrl.text.trim();
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
       _snack('请输入课程名称');
       return;
@@ -356,13 +362,19 @@ class _CourseFormPageState extends State<CourseFormPage> {
     } else {
       await app.updateCourse(course);
     }
-    if (mounted) {
-      // 先等主页网格完成重建与布局再退出，避免新课程格子
-      // 在路由退出动画期间首次构建而触发桌面端 mouse_tracker 断言。
-      // 同时清除未保存标记，让 PopScope 放行退出。
-      setState(() => _dirty = false);
-      await WidgetsBinding.instance.endOfFrame;
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        // 先等主页网格完成重建与布局再退出，避免新课程格子
+        // 在路由退出动画期间首次构建而触发桌面端 mouse_tracker 断言。
+        // 同时清除未保存标记，让 PopScope 放行退出。
+        setState(() {
+          _dirty = false;
+          _saving = false;
+        });
+        await WidgetsBinding.instance.endOfFrame;
+        if (mounted) Navigator.pop(context);
+      }
+    } finally {
+      if (mounted && _saving) setState(() => _saving = false);
     }
   }
 
@@ -831,10 +843,26 @@ class _CourseFormPageState extends State<CourseFormPage> {
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: FilledButton(
-            onPressed: _save,
+            onPressed: _saving ? null : _save,
             style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(48)),
-            child: const Text('保存'),
+            child: _saving
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Text('保存中…'),
+                    ],
+                  )
+                : const Text('保存'),
           ),
         ),
       ),

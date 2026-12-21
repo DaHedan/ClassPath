@@ -137,8 +137,8 @@ Future<void> showShareSheet(
   required Uint8List bytes,
   required String fileName,
   required String mimeType,
-  required VoidCallback onMore,
-  required VoidCallback onSave,
+  required Future<void> Function() onMore,
+  required Future<void> Function() onSave,
 }) async {
   final isAndroid = !kIsWeb && Platform.isAndroid;
   final isImage = type == ShareContentType.image;
@@ -151,14 +151,6 @@ Future<void> showShareSheet(
       ..showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  /// 调起指定应用；未安装或失败时提示。
-  Future<void> shareTo(String label, String pkg) async {
-    Navigator.of(context).pop();
-    final ok =
-        await _shareFile(pkg, bytes, mimeType, fileName, toSystem: false);
-    if (!ok) toast('未安装 $label，或分享失败');
-  }
-
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -166,78 +158,136 @@ Future<void> showShareSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (sheetCtx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '分享「$title」',
-              style: Theme.of(sheetCtx)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 12),
-            // 分享到应用。
-            Row(
-              children: [
-                if (isAndroid) ...[
-                  Expanded(
-                    child: _ShareItem(
-                      icon: Icons.wechat,
-                      color: const Color(0xFF07C160),
-                      label: '微信',
-                      onTap: () => shareTo('微信', 'com.tencent.mm'),
-                    ),
+    builder: (sheetCtx) {
+      var busy = false;
+      int? activeIndex;
+
+      return StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          /// 执行面板里的异步动作：期间禁用其它选项并显示转圈，
+          /// 完成后关闭面板，避免重复点击触发多次分享/保存。
+          Future<void> runAction(
+            int index,
+            Future<void> Function() action, {
+            String? failPrefix,
+          }) async {
+            if (busy) return;
+            setSheetState(() {
+              busy = true;
+              activeIndex = index;
+            });
+            try {
+              await action();
+            } catch (e) {
+              toast('${failPrefix ?? "操作失败"}：$e');
+            } finally {
+              if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
+            }
+          }
+
+          /// 调起指定应用；未安装或失败时提示。
+          Future<void> shareTo(int index, String label, String pkg) async {
+            if (busy) return;
+            setSheetState(() {
+              busy = true;
+              activeIndex = index;
+            });
+            var ok = false;
+            try {
+              ok = await _shareFile(
+                pkg,
+                bytes,
+                mimeType,
+                fileName,
+                toSystem: false,
+              );
+            } catch (_) {
+              ok = false;
+            }
+            if (!ok) toast('未安装 $label，或分享失败');
+            if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
+          }
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '分享「$title」',
+                    style: Theme.of(sheetCtx)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w600),
                   ),
-                  Expanded(
-                    child: _ShareItem(
-                      icon: Icons.forum_outlined,
-                      color: const Color(0xFF12B7F5),
-                      label: 'QQ',
-                      onTap: () => shareTo('QQ', 'com.tencent.mobileqq'),
-                    ),
+                  const SizedBox(height: 12),
+                  // 分享到应用。
+                  Row(
+                    children: [
+                      if (isAndroid) ...[
+                        Expanded(
+                          child: _ShareItem(
+                            icon: Icons.wechat,
+                            color: const Color(0xFF07C160),
+                            label: '微信',
+                            enabled: !busy,
+                            loading: activeIndex == 0,
+                            onTap: () => shareTo(0, '微信', 'com.tencent.mm'),
+                          ),
+                        ),
+                        Expanded(
+                          child: _ShareItem(
+                            icon: Icons.forum_outlined,
+                            color: const Color(0xFF12B7F5),
+                            label: 'QQ',
+                            enabled: !busy,
+                            loading: activeIndex == 1,
+                            onTap: () =>
+                                shareTo(1, 'QQ', 'com.tencent.mobileqq'),
+                          ),
+                        ),
+                      ],
+                      Expanded(
+                        child: _ShareItem(
+                          icon: Icons.more_horiz,
+                          color: scheme.primary,
+                          label: '更多应用',
+                          enabled: !busy,
+                          loading: activeIndex == 2,
+                          onTap: () => runAction(2, onMore),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  // 保存到本机。
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ShareItem(
+                          icon: isImage
+                              ? Icons.image_outlined
+                              : Icons.file_download_outlined,
+                          color: isImage
+                              ? const Color(0xFF8E44AD)
+                              : const Color(0xFFE67E22),
+                          label: isImage ? '保存图片' : '保存文件',
+                          enabled: !busy,
+                          loading: activeIndex == 3,
+                          onTap: () => runAction(3, onSave),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
-                Expanded(
-                  child: _ShareItem(
-                    icon: Icons.more_horiz,
-                    color: scheme.primary,
-                    label: '更多应用',
-                    onTap: () {
-                      Navigator.of(sheetCtx).pop();
-                      onMore();
-                    },
-                  ),
-                ),
-              ],
+              ),
             ),
-            const SizedBox(height: 4),
-            // 保存到本机。
-            Row(
-              children: [
-                Expanded(
-                  child: _ShareItem(
-                    icon: isImage
-                        ? Icons.image_outlined
-                        : Icons.file_download_outlined,
-                    color: isImage ? const Color(0xFF8E44AD) : const Color(0xFFE67E22),
-                    label: isImage ? '保存图片' : '保存文件',
-                    onTap: () {
-                      Navigator.of(sheetCtx).pop();
-                      onSave();
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    ),
+          );
+        },
+      );
+    },
   );
 }
 
@@ -245,41 +295,59 @@ class _ShareItem extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final bool enabled;
+  final bool loading;
 
   const _ShareItem({
     required this.icon,
     required this.color,
     required this.label,
     required this.onTap,
+    this.enabled = true,
+    this.loading = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.13),
-                borderRadius: BorderRadius.circular(16),
+    return Opacity(
+      opacity: enabled ? 1 : 0.4,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: loading
+                    ? Center(
+                        child: SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: color,
+                          ),
+                        ),
+                      )
+                    : Icon(icon, color: color, size: 26),
               ),
-              child: Icon(icon, color: color, size: 26),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
-            ),
-          ],
+              const SizedBox(height: 6),
+              Text(
+                label,
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
         ),
       ),
     );

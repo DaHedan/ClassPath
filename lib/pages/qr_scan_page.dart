@@ -20,8 +20,11 @@ class _QrScanPageState extends State<QrScanPage> {
   );
   bool _handled = false;
 
+  /// 正在从相册选图/解码：期间暂停扫码与重复触发。
+  bool _picking = false;
+
   void _onDetect(BarcodeCapture capture) {
-    if (_handled) return;
+    if (_handled || _picking) return;
     for (final b in capture.barcodes) {
       final raw = b.rawValue;
       if (raw == null || raw.isEmpty) continue;
@@ -33,26 +36,31 @@ class _QrScanPageState extends State<QrScanPage> {
 
   /// 从相册选择一张含二维码的图片解码；识别失败则留在本页提示。
   Future<void> _pickFromGallery() async {
-    if (_handled) return;
-    final result = await FilePicker.platform.pickFiles(
-      dialogTitle: '选择包含二维码的图片',
-      // 用 image 类型走系统相册选择器（显示全部图片、无需存储权限）。
-      type: FileType.image,
-      withData: true,
-    );
-    if (!mounted || result == null) return;
-    final bytes = result.files.single.bytes;
-    if (bytes == null) return;
-    final content = await ScheduleShareService.qrContentFromImageBytes(bytes);
-    if (!mounted) return;
-    if (content == null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('图片中未识别到有效的二维码')));
-      return;
+    if (_handled || _picking) return;
+    setState(() => _picking = true);
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        dialogTitle: '选择包含二维码的图片',
+        // 用 image 类型走系统相册选择器（显示全部图片、无需存储权限）。
+        type: FileType.image,
+        withData: true,
+      );
+      if (!mounted || result == null) return;
+      final bytes = result.files.single.bytes;
+      if (bytes == null) return;
+      final content = await ScheduleShareService.qrContentFromImageBytes(bytes);
+      if (!mounted) return;
+      if (content == null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(content: Text('图片中未识别到有效的二维码')));
+        return;
+      }
+      _handled = true;
+      Navigator.pop(context, content);
+    } finally {
+      if (mounted && _picking) setState(() => _picking = false);
     }
-    _handled = true;
-    Navigator.pop(context, content);
   }
 
   @override
@@ -112,8 +120,14 @@ class _QrScanPageState extends State<QrScanPage> {
             child: FloatingActionButton.small(
               heroTag: 'qr_gallery',
               tooltip: '从相册选择图片',
-              onPressed: _pickFromGallery,
-              child: const Icon(Icons.photo_library_outlined),
+              onPressed: (_handled || _picking) ? null : _pickFromGallery,
+              child: _picking
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.photo_library_outlined),
             ),
           ),
         ],

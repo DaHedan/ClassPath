@@ -44,6 +44,9 @@ class _Candidate {
 
 class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
   bool _busy = false;
+
+  /// 正在把选中的课程写入课程表：锁定按钮与勾选，防止重复导入。
+  bool _importing = false;
   String? _message;
   List<_Candidate>? _candidates;
 
@@ -65,6 +68,7 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
 
   /// 换一张图重新识别。
   Future<void> _pickAndRecognize() async {
+    if (_busy || _importing) return;
     final picked = await FilePicker.platform.pickFiles(
       dialogTitle: '选择课程表图片',
       type: FileType.image,
@@ -130,6 +134,7 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
   }
 
   Future<void> _import() async {
+    if (_importing || _busy) return;
     final chosen = [
       for (final c in _candidates ?? const <_Candidate>[])
         if (c.selected && c.importable) c,
@@ -138,53 +143,61 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
       _snack('请选择要导入的课程');
       return;
     }
-    final app = context.read<AppState>();
-    final existing = app.coursesOf(widget.schedule.id);
-    final usedIds = {for (final c in existing) c.id};
-    final avoid = [for (final c in existing) c.colorValue];
-    var count = 0;
-    for (final cand in chosen) {
-      final parsedId = cand.course.id;
-      final id = (parsedId != null &&
-              parsedId.isNotEmpty &&
-              !usedIds.contains(parsedId))
-          ? parsedId
-          : '${_nextId(usedIds)}';
-      usedIds.add(id);
-      final color = ColorGenerator.generate(avoid: avoid).toARGB32();
-      avoid.add(color);
-      final courseLocation = cand.course.location == null
-          ? CourseLocation()
-          : CourseLocation(room: cand.course.location!);
-      final course = Course(
-        scheduleId: widget.schedule.id,
-        id: id,
-        name: cand.course.name,
-        teacher: cand.course.teacher,
-        classTimes: [
-          for (final t in cand.course.classTimes)
-            ClassTime(
-              weekday: t.weekday,
-              startPeriod: t.startPeriod,
-              endPeriod: t.endPeriod,
-              start: _timeOf(t.startPeriod, start: true),
-              end: _timeOf(t.endPeriod, start: false),
-              // 与课程总体地点相同的就不单独存。
-              location: (t.location != null && t.location != cand.course.location)
-                  ? CourseLocation(room: t.location!)
-                  : null,
-              weeks: t.weeks,
-            ),
-        ],
-        location: courseLocation,
-        colorValue: color,
-      );
-      await app.addCourse(course);
-      count++;
+    setState(() => _importing = true);
+    try {
+      final app = context.read<AppState>();
+      final existing = app.coursesOf(widget.schedule.id);
+      final usedIds = {for (final c in existing) c.id};
+      final avoid = [for (final c in existing) c.colorValue];
+      var count = 0;
+      for (final cand in chosen) {
+        final parsedId = cand.course.id;
+        final id = (parsedId != null &&
+                parsedId.isNotEmpty &&
+                !usedIds.contains(parsedId))
+            ? parsedId
+            : '${_nextId(usedIds)}';
+        usedIds.add(id);
+        final color = ColorGenerator.generate(avoid: avoid).toARGB32();
+        avoid.add(color);
+        final courseLocation = cand.course.location == null
+            ? CourseLocation()
+            : CourseLocation(room: cand.course.location!);
+        final course = Course(
+          scheduleId: widget.schedule.id,
+          id: id,
+          name: cand.course.name,
+          teacher: cand.course.teacher,
+          classTimes: [
+            for (final t in cand.course.classTimes)
+              ClassTime(
+                weekday: t.weekday,
+                startPeriod: t.startPeriod,
+                endPeriod: t.endPeriod,
+                start: _timeOf(t.startPeriod, start: true),
+                end: _timeOf(t.endPeriod, start: false),
+                // 与课程总体地点相同的就不单独存。
+                location: (t.location != null &&
+                        t.location != cand.course.location)
+                    ? CourseLocation(room: t.location!)
+                    : null,
+                weeks: t.weeks,
+              ),
+          ],
+          location: courseLocation,
+          colorValue: color,
+        );
+        await app.addCourse(course);
+        count++;
+      }
+      if (!mounted) return;
+      _snack('已导入 $count 门课程');
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) _snack('导入失败：$e');
+    } finally {
+      if (mounted && _importing) setState(() => _importing = false);
     }
-    if (!mounted) return;
-    _snack('已导入 $count 门课程');
-    Navigator.pop(context);
   }
 
   @override
@@ -221,7 +234,9 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
                       style: TextStyle(fontSize: 12),
                     ),
                     trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-                    onTap: (_busy || !supported) ? null : _pickAndRecognize,
+                    onTap: (_busy || _importing || !supported)
+                        ? null
+                        : _pickAndRecognize,
                   ),
                 ),
                 if (_busy)
@@ -260,11 +275,27 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                 child: FilledButton(
-                  onPressed: selectedCount == 0 ? null : _import,
+                  onPressed: (selectedCount == 0 || _importing) ? null : _import,
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                   ),
-                  child: Text('导入所选（$selectedCount）'),
+                  child: _importing
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            const Text('正在导入…'),
+                          ],
+                        )
+                      : Text('导入所选（$selectedCount）'),
                 ),
               ),
             ),
@@ -282,7 +313,7 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
         collapsedShape: const Border(),
         leading: Checkbox(
           value: cand.selected,
-          onChanged: cand.importable
+          onChanged: (cand.importable && !_importing)
               ? (v) => setState(() => cand.selected = v ?? false)
               : null,
         ),

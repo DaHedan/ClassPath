@@ -57,6 +57,19 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
   /// 待导出的二维码图片（导入模式或内容过大时为 null）。
   Uint8List? _qrPng;
 
+  /// 正在导出/导入：锁定按钮与列表入口，防止重复触发。
+  bool _busy = false;
+
+  Future<void> _runBusy(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -98,6 +111,7 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
 
   /// 打开「分享内容」弹窗：勾选楼宇、选择是否带节次时间段。
   Future<void> _openOptions() async {
+    if (_busy) return;
     final result = await showDialog<({Set<int> selected, bool withPeriods})>(
       context: context,
       builder: (_) => _BuildingsOptionsDialog(
@@ -131,9 +145,10 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
 
   /// 数据文件：手机端弹分享面板（微信 / QQ / 更多应用 / 保存），桌面端另存为。
   Future<void> _exportJson() async {
+    if (_busy) return;
     final bytes = Uint8List.fromList(utf8.encode(_json));
     if (!_isMobile) {
-      await _saveToDisk(bytes, _jsonName, 'json');
+      await _runBusy(() => _saveToDisk(bytes, _jsonName, 'json'));
       return;
     }
     await showShareSheet(
@@ -143,8 +158,9 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
       bytes: bytes,
       fileName: _jsonName,
       mimeType: 'application/json',
-      onMore: () => _shareViaSystem(bytes, 'application/json', _jsonName),
-      onSave: () => _saveToDisk(bytes, _jsonName, 'json'),
+      onMore: () =>
+          _runBusy(() => _shareViaSystem(bytes, 'application/json', _jsonName)),
+      onSave: () => _runBusy(() => _saveToDisk(bytes, _jsonName, 'json')),
     );
   }
 
@@ -153,15 +169,22 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
   /// 与课程表分享一致：导出的不是裸二维码，而是带名称/提示的分享卡片
   /// （页面展示仍用纯二维码，方便直接扫）。
   Future<void> _exportQr() async {
+    if (_busy) return;
     final png = _qrPng;
     if (png == null) return;
-    final card = await ScheduleShareService.renderShareCardPng(
-          qrPng: png,
-          title: _shareTitle,
-          subtitle: '共 ${_effectiveBuildings.length} 栋楼宇',
-          tip: '扫一扫，导入楼宇配置',
-        ) ??
-        png;
+    setState(() => _busy = true);
+    Uint8List card;
+    try {
+      card = await ScheduleShareService.renderShareCardPng(
+            qrPng: png,
+            title: _shareTitle,
+            subtitle: '共 ${_effectiveBuildings.length} 栋楼宇',
+            tip: '扫一扫，导入楼宇配置',
+          ) ??
+          png;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
     if (!mounted) return;
 
     // 手机端存进相册，桌面端另存为。
@@ -171,7 +194,7 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
     }
 
     if (!_isMobile) {
-      await saveImage();
+      await _runBusy(saveImage);
       return;
     }
     await showShareSheet(
@@ -181,8 +204,9 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
       bytes: card,
       fileName: _qrName,
       mimeType: 'image/png',
-      onMore: () => _shareViaSystem(card, 'image/png', _qrName),
-      onSave: saveImage,
+      onMore: () =>
+          _runBusy(() => _shareViaSystem(card, 'image/png', _qrName)),
+      onSave: () => _runBusy(saveImage),
     );
   }
 
@@ -239,46 +263,49 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
     Navigator.pop(context, buildings);
   }
 
-  Future<void> _scanCamera() async {
-    final content = await Navigator.push<String>(
-      context,
-      MaterialPageRoute(builder: (_) => const QrScanPage()),
-    );
-    if (!mounted || content == null) return;
-    _acceptJson(ScheduleShareService.decodePayloadToJson(content));
-  }
+  Future<void> _scanCamera() => _runBusy(() async {
+        final content = await Navigator.push<String>(
+          context,
+          MaterialPageRoute(builder: (_) => const QrScanPage()),
+        );
+        if (!mounted || content == null) return;
+        _acceptJson(ScheduleShareService.decodePayloadToJson(content));
+      });
 
-  Future<void> _pickQrImage() async {
-    final result = await FilePicker.platform.pickFiles(
-      dialogTitle: '选择包含二维码的图片',
-      type: FileType.custom,
-      allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'],
-      withData: true,
-    );
-    final bytes = result?.files.single.bytes;
-    if (bytes == null || !mounted) return;
-    final content = await ScheduleShareService.qrContentFromImageBytes(bytes);
-    if (!mounted) return;
-    if (content == null) {
-      _snack('图片中未识别到有效的二维码');
-      return;
-    }
-    _acceptJson(ScheduleShareService.decodePayloadToJson(content));
-  }
+  Future<void> _pickQrImage() => _runBusy(() async {
+        final result = await FilePicker.platform.pickFiles(
+          dialogTitle: '选择包含二维码的图片',
+          type: FileType.custom,
+          allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'],
+          withData: true,
+        );
+        final bytes = result?.files.single.bytes;
+        if (bytes == null || !mounted) return;
+        final content =
+            await ScheduleShareService.qrContentFromImageBytes(bytes);
+        if (!mounted) return;
+        if (content == null) {
+          _snack('图片中未识别到有效的二维码');
+          return;
+        }
+        _acceptJson(ScheduleShareService.decodePayloadToJson(content));
+      });
 
-  Future<void> _pickFile() async {
-    final result = await FilePicker.platform.pickFiles(
-      dialogTitle: '选择楼宇数据文件',
-      type: FileType.custom,
-      allowedExtensions: ['json'],
-      withData: true,
-    );
-    final bytes = result?.files.single.bytes;
-    if (bytes == null || !mounted) return;
-    _acceptJson(
-      ScheduleShareService.decodeJson(utf8.decode(bytes, allowMalformed: true)),
-    );
-  }
+  Future<void> _pickFile() => _runBusy(() async {
+        final result = await FilePicker.platform.pickFiles(
+          dialogTitle: '选择楼宇数据文件',
+          type: FileType.custom,
+          allowedExtensions: ['json'],
+          withData: true,
+        );
+        final bytes = result?.files.single.bytes;
+        if (bytes == null || !mounted) return;
+        _acceptJson(
+          ScheduleShareService.decodeJson(
+            utf8.decode(bytes, allowMalformed: true),
+          ),
+        );
+      });
 
   // ================= UI =================
 
@@ -288,11 +315,18 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
       appBar: AppBar(
         title: Text(widget.importMode ? '导入楼宇配置' : '导出楼宇配置'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: widget.importMode
-            ? _importChildren(context)
-            : _exportChildren(context),
+      body: Column(
+        children: [
+          if (_busy) const LinearProgressIndicator(),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: widget.importMode
+                  ? _importChildren(context)
+                  : _exportChildren(context),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -331,7 +365,7 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
             style: const TextStyle(fontSize: 12),
           ),
           trailing: const Icon(Icons.chevron_right, size: 20),
-          onTap: _openOptions,
+          onTap: _busy ? null : _openOptions,
         ),
       ),
       const SizedBox(height: 16),
@@ -392,19 +426,27 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
       ),
       const SizedBox(height: 16),
       FilledButton.icon(
-        onPressed: hasSelection ? _exportJson : null,
-        icon: Icon(
-          _isMobile ? Icons.share_outlined : Icons.download_outlined,
-        ),
-        label: Text(_isMobile ? '分享数据文件' : '保存数据文件'),
+        onPressed: (_busy || !hasSelection) ? null : _exportJson,
+        icon: _busy
+            ? const _ButtonSpinner()
+            : Icon(
+                _isMobile ? Icons.share_outlined : Icons.download_outlined,
+              ),
+        label: Text(_busy
+            ? '处理中…'
+            : (_isMobile ? '分享数据文件' : '保存数据文件')),
       ),
       const SizedBox(height: 8),
       OutlinedButton.icon(
-        onPressed: qrUsable ? _exportQr : null,
-        icon: Icon(
-          _isMobile ? Icons.qr_code_2_outlined : Icons.image_outlined,
-        ),
-        label: Text(_isMobile ? '分享二维码' : '保存二维码图片'),
+        onPressed: (_busy || !qrUsable) ? null : _exportQr,
+        icon: _busy
+            ? const _ButtonSpinner()
+            : Icon(
+                _isMobile ? Icons.qr_code_2_outlined : Icons.image_outlined,
+              ),
+        label: Text(_busy
+            ? '处理中…'
+            : (_isMobile ? '分享二维码' : '保存二维码图片')),
       ),
       const SizedBox(height: 12),
       Text(
@@ -465,7 +507,24 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
         title: Text(title),
         subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
         trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
+        onTap: _busy ? null : onTap,
+      ),
+    );
+  }
+}
+
+/// 按钮禁用/加载时的转圈图标。
+class _ButtonSpinner extends StatelessWidget {
+  const _ButtonSpinner();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 18,
+      height: 18,
+      child: CircularProgressIndicator(
+        strokeWidth: 2,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     );
   }
