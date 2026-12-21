@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../services/schedule_share_service.dart';
+import '../theme/app_typography.dart';
 
 /// 手机摄像头扫码页：识别到二维码后立即返回其原始内容（Navigator.pop）。
 /// 左下角的图库按钮可改从相册选择含二维码的图片解码。
@@ -65,6 +66,7 @@ class _QrScanPageState extends State<QrScanPage> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: const Text('扫描二维码'),
@@ -77,7 +79,7 @@ class _QrScanPageState extends State<QrScanPage> {
                 tooltip: on ? '关闭手电筒' : '打开手电筒',
                 icon: Icon(
                   on ? Icons.flash_on : Icons.flash_off,
-                  color: on ? Colors.amber : null,
+                  color: on ? scheme.primary : null,
                 ),
                 onPressed: () => _controller.toggleTorch(),
               );
@@ -112,7 +114,7 @@ class _QrScanPageState extends State<QrScanPage> {
             child: Text(
               '将二维码对准取景框',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white, fontSize: 13),
+              style: TextStyle(color: Colors.white, fontSize: AppTypography.body),
             ),
           ),
           // 左下角：从相册选图解码。

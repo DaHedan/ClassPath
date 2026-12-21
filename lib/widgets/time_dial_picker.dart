@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../theme/app_typography.dart';
 
 // 表盘尺寸常量（顶层可见，供状态类与绘制器共用）。
 // 表盘直径需容纳：外圈数字半径(_outerR=118) + 选中圆最大半径(_dotR*1.25=25)，
@@ -153,8 +154,8 @@ class _TimeDialPickerState extends State<_TimeDialPicker>
                 Text(
                   '$_hh:$_mm',
                   style: const TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
+                    fontSize: AppTypography.display,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(width: 24),
@@ -268,7 +269,10 @@ class _TimeDialPickerState extends State<_TimeDialPicker>
       ),
       child: Text(
         label,
-        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        style: TextStyle(
+          fontSize: AppTypography.body,
+          fontWeight: active ? FontWeight.w600 : null,
+        ),
       ),
     );
   }
@@ -430,8 +434,8 @@ class _DialPainter extends CustomPainter {
       text: TextSpan(
         text: text,
         style: TextStyle(
-          fontSize: 13 * scale,
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          fontSize: AppTypography.caption * scale,
+          fontWeight: selected ? FontWeight.w600 : null,
           color: selected ? scheme.onPrimary : scheme.onSurface,
         ),
       ),

@@ -9,6 +9,7 @@ import '../services/schedule_math.dart';
 import '../services/timetable_image_parser.dart';
 import '../services/timetable_ocr.dart';
 import '../state/app_state.dart';
+import '../theme/app_typography.dart';
 
 /// 从图片导入课程：识别一张教务系统课程表截图，
 /// 本机离线识别（ML Kit 中文）+ 固定算法解析，再确认导入当前课程表。
@@ -57,7 +58,7 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
   void initState() {
     super.initState();
     if (!TimetableOcr.supported) {
-      _message = '当前平台不支持图片识别，请在手机上使用。';
+      _message = '请在手机端使用图片识别。';
       return;
     }
     _recognize(widget.imagePath);
@@ -105,10 +106,11 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
         ];
       });
     } catch (e) {
+      debugPrint('识别失败: $e');
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _message = '识别失败：$e';
+        _message = '识别失败，请换一张图片重试';
       });
     }
   }
@@ -197,7 +199,8 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
       _snack('已导入 $count 门课程');
       Navigator.pop(context);
     } catch (e) {
-      if (mounted) _snack('导入失败：$e');
+      debugPrint('导入失败: $e');
+      if (mounted) _snack('导入失败，请稍后重试');
     } finally {
       if (mounted && _importing) setState(() => _importing = false);
     }
@@ -228,15 +231,15 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
                         color: theme.colorScheme.primary,
                       ),
                     ),
-                    title: const Text(
-                      '重新选择图片',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
+                    title: const Text('重新选择图片'),
                     subtitle: const Text(
-                      '识别结果不对的话，换一张课程表截图重试',
-                      style: TextStyle(fontSize: 12),
+                      '识别有误？换一张更清晰的图片',
+                      style: TextStyle(fontSize: AppTypography.caption),
                     ),
-                    trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+                    trailing: Icon(
+                      Icons.chevron_right,
+                      color: theme.colorScheme.outline,
+                    ),
                     onTap: (_busy || _importing || !supported)
                         ? null
                         : _pickAndRecognize,
@@ -253,7 +256,7 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
                     child: Text(
                       _message!,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: AppTypography.body,
                         color: theme.colorScheme.outline,
                       ),
                     ),
@@ -263,7 +266,7 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
                   Text(
                     '识别到 ${candidates.length} 门课程',
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: AppTypography.body,
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
@@ -354,8 +357,7 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
                                       child: Text(
                                         c.name,
                                         style: const TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
+                                          fontSize: AppTypography.body,
                                         ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
@@ -365,7 +367,7 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
                                       Text(
                                         c.id!,
                                         style: TextStyle(
-                                          fontSize: 12,
+                                          fontSize: AppTypography.caption,
                                           color: theme.colorScheme.outline,
                                         ),
                                       ),
@@ -375,7 +377,7 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
                                   const SizedBox(height: 2),
                                   Text(
                                     c.teacher!,
-                                    style: const TextStyle(fontSize: 12),
+                                    style: const TextStyle(fontSize: AppTypography.caption),
                                   ),
                                 ],
                                 const SizedBox(height: 4),
@@ -394,7 +396,7 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
                                         if (t.location != null) t.location!,
                                       ].join(' · '),
                                       style: TextStyle(
-                                        fontSize: 12,
+                                        fontSize: AppTypography.caption,
                                         color: theme.colorScheme.onSurfaceVariant,
                                       ),
                                     ),
@@ -403,9 +405,9 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
                                   Padding(
                                     padding: const EdgeInsets.only(top: 4),
                                     child: Text(
-                                      '节次超出当前课程表的节数（${widget.schedule.periodsPerDay} 节），无法导入',
+                                      '超出当前课程表的节数（共 ${widget.schedule.periodsPerDay} 节），无法导入',
                                       style: TextStyle(
-                                        fontSize: 12,
+                                        fontSize: AppTypography.caption,
                                         color: theme.colorScheme.error,
                                       ),
                                     ),
@@ -445,7 +447,7 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
                 child: Text(
                   c.rawText,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: AppTypography.caption,
                     height: 1.5,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),

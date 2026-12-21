@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_typography.dart';
 
 /// 一个可选项：值 + 展示文字。
 typedef SearchSelectOption<T> = ({T value, String label});
@@ -121,7 +122,7 @@ class _SearchSelectDialogState<T> extends State<_SearchSelectDialog<T>> {
                       child: Text(
                         widget.emptyText,
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: AppTypography.body,
                           color: theme.colorScheme.outline,
                         ),
                       ),
@@ -139,7 +140,7 @@ class _SearchSelectDialogState<T> extends State<_SearchSelectDialog<T>> {
                               const EdgeInsets.symmetric(horizontal: 4),
                           title: Text(
                             item.label,
-                            style: const TextStyle(fontSize: 14),
+                            style: const TextStyle(fontSize: AppTypography.body),
                           ),
                           trailing: selected
                               ? Icon(
@@ -233,7 +234,7 @@ class SearchSelectField<T> extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: dense ? 14 : null,
+            fontSize: dense ? AppTypography.body : null,
             color: hasSelection
                 ? theme.colorScheme.onSurface
                 : theme.colorScheme.outline,

@@ -11,6 +11,7 @@ import '../state/app_state.dart';
 import '../widgets/search_select.dart';
 import '../widgets/time_dial_picker.dart';
 import 'timetable_image_import_page.dart';
+import '../theme/app_typography.dart';
 
 /// 楼宇选择器选项：值为楼宇下标，[includeUnset] 时 -1 表示不设置。
 List<SearchSelectOption<int>> _buildingOptions(
@@ -38,6 +39,7 @@ class _FlatChoiceChips<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Align(
       alignment: Alignment.centerLeft,
       child: Wrap(
@@ -50,6 +52,13 @@ class _FlatChoiceChips<T> extends StatelessWidget {
               selected: option.value == selected,
               shape: const RoundedSuperellipseBorder(
                 borderRadius: BorderRadius.all(Radius.circular(8)),
+              ),
+              selectedColor: scheme.primaryContainer,
+              checkmarkColor: scheme.onPrimaryContainer,
+              labelStyle: TextStyle(
+                color: option.value == selected
+                    ? scheme.onPrimaryContainer
+                    : scheme.onSurfaceVariant,
               ),
               onSelected: (picked) {
                 if (!picked) return;
@@ -88,7 +97,7 @@ Future<void> showAddCourseFlow(BuildContext context, Schedule schedule) async {
           ),
           ListTile(
             leading: const Icon(Icons.image_outlined),
-            title: const Text('从图片导入课程（识别结果需手动核对）'),
+            title: const Text('从图片导入课程'),
             onTap: () => Navigator.pop(ctx, 'image'),
           ),
           const Divider(height: 1),
@@ -375,7 +384,7 @@ class _CourseFormPageState extends State<CourseFormPage> {
         builder: (ctx) => AlertDialog(
           title: const Text('时间冲突'),
           content: Text(conflicts.map((e) => '• $e').join('\n'),
-              style: const TextStyle(fontSize: 14, height: 1.6)),
+              style: const TextStyle(fontSize: AppTypography.body, height: 1.6)),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
@@ -727,11 +736,11 @@ class _CourseFormPageState extends State<CourseFormPage> {
           const Divider(height: 32),
           // 上课地点（总体）
           Text('上课地点（总体）',
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              style: const TextStyle(fontSize: AppTypography.body, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           if (buildings.isEmpty)
             Text('课程表未设置楼宇，请先编辑课程表',
-                style: TextStyle(fontSize: 13, color: theme.colorScheme.error))
+                style: TextStyle(fontSize: AppTypography.caption, color: theme.colorScheme.error))
           else ...[
             if (buildings.length + 1 < 5)
               _FlatChoiceChips<int>(
@@ -772,7 +781,7 @@ class _CourseFormPageState extends State<CourseFormPage> {
             children: [
               Text('上课时间 *',
                   style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w600)),
+                      fontSize: AppTypography.body, fontWeight: FontWeight.w600)),
               const Spacer(),
               TextButton.icon(
                 onPressed: _addClassTime,
@@ -787,7 +796,7 @@ class _CourseFormPageState extends State<CourseFormPage> {
               child: Text(
                 _classTimesError ?? '至少添加一组上课时间',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: AppTypography.caption,
                   color: _classTimesError != null
                       ? theme.colorScheme.error
                       : theme.colorScheme.outline,
@@ -818,7 +827,7 @@ class _CourseFormPageState extends State<CourseFormPage> {
           const SizedBox(height: 16),
           // 提醒：选择器只列提醒时间，自定义输入作为独立动作按钮。
           Text('提前提醒',
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              style: const TextStyle(fontSize: AppTypography.body, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           Row(
             children: [
@@ -847,7 +856,7 @@ class _CourseFormPageState extends State<CourseFormPage> {
           const Divider(height: 32),
           // 考试信息
           Text('考试信息（选填）',
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              style: const TextStyle(fontSize: AppTypography.body, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -868,7 +877,7 @@ class _CourseFormPageState extends State<CourseFormPage> {
                   subtitle: Text(
                     _examStart == null ? '未设置' : _fmtTime(_examStart!),
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: AppTypography.body,
                       color: _examStart == null
                           ? theme.colorScheme.outline
                           : null,
@@ -888,7 +897,7 @@ class _CourseFormPageState extends State<CourseFormPage> {
                   subtitle: Text(
                     _examEnd == null ? '未设置' : _fmtTime(_examEnd!),
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: AppTypography.body,
                       color: _examEnd == null ? theme.colorScheme.outline : null,
                     ),
                   ),
@@ -905,7 +914,7 @@ class _CourseFormPageState extends State<CourseFormPage> {
                 child: Text(
                   _examTimeError!,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: AppTypography.caption,
                     color: theme.colorScheme.error,
                   ),
                 ),
@@ -1022,20 +1031,20 @@ class _CourseFormPageState extends State<CourseFormPage> {
             // 拖动拇指放在卡片内（贴近标题），不额外挤占横向空间。
             leading: ReorderableDragStartListener(
               index: index,
-              child: const Icon(
+              child: Icon(
                 // drag_indicator 是竖排圆点，比横排的 drag_handle 窄。
                 Icons.drag_indicator,
                 size: 20,
-                color: Colors.grey,
+                color: theme.colorScheme.outline,
               ),
             ),
             title: Text(
               '${ct.weekdayLabel} ${ct.periodLabel}  ${ct.start}-${ct.end}',
-              style: const TextStyle(fontSize: 14),
+              style: const TextStyle(fontSize: AppTypography.body),
             ),
             subtitle: Text(
               loc == null || loc.isEmpty ? '使用总体地点' : '地点：${loc.display}',
-              style: const TextStyle(fontSize: 11),
+              style: const TextStyle(fontSize: AppTypography.caption),
             ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1068,7 +1077,7 @@ class _CourseFormPageState extends State<CourseFormPage> {
                     '上课周：$weekText',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12),
+                    style: const TextStyle(fontSize: AppTypography.caption),
                   ),
                 ),
               ],
@@ -1082,7 +1091,7 @@ class _CourseFormPageState extends State<CourseFormPage> {
                 child: Text(
                   '请选择上课周',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: AppTypography.caption,
                     color: theme.colorScheme.error,
                   ),
                 ),
@@ -1441,7 +1450,7 @@ class _ClassTimeDialogState extends State<_ClassTimeDialog> {
     if (buildings.isEmpty) {
       return AlertDialog(
         title: const Text('上课时间'),
-        content: const Text('课程表未设置楼宇，无法添加上课时间。请先在课程表设置中添加楼宇。'),
+        content: const Text('请先在课程表设置中添加楼宇，再设置上课时间。'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context), child: const Text('知道了')),
@@ -1470,7 +1479,7 @@ class _ClassTimeDialogState extends State<_ClassTimeDialog> {
                   _customLocation
                       ? '此节的楼宇与房号将单独保存'
                       : '使用课程总体上课地点',
-                  style: const TextStyle(fontSize: 11),
+                  style: const TextStyle(fontSize: AppTypography.caption),
                 ),
                 value: _customLocation,
                 onChanged: (v) {
@@ -1549,7 +1558,7 @@ class _ClassTimeDialogState extends State<_ClassTimeDialog> {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   '节次',
-                  style: TextStyle(fontSize: 12, color: theme.colorScheme.outline),
+                  style: TextStyle(fontSize: AppTypography.caption, color: theme.colorScheme.outline),
                 ),
               ),
               const SizedBox(height: 6),
@@ -1563,10 +1572,18 @@ class _ClassTimeDialogState extends State<_ClassTimeDialog> {
                       FilterChip(
                         label: Text(
                           '${r.label}  ${r.start}-${r.end}',
-                          style: const TextStyle(fontSize: 12),
+                          style: const TextStyle(fontSize: AppTypography.caption),
                         ),
                         shape: const RoundedSuperellipseBorder(
                           borderRadius: BorderRadius.all(Radius.circular(8)),
+                        ),
+                        selectedColor: theme.colorScheme.primaryContainer,
+                        checkmarkColor: theme.colorScheme.onPrimaryContainer,
+                        labelStyle: TextStyle(
+                          color: _selectedRanges.contains(
+                                  _rangeKey(r.startPeriod, r.endPeriod))
+                              ? theme.colorScheme.onPrimaryContainer
+                              : theme.colorScheme.onSurfaceVariant,
                         ),
                         selected: _selectedRanges
                             .contains(_rangeKey(r.startPeriod, r.endPeriod)),
@@ -1585,7 +1602,7 @@ class _ClassTimeDialogState extends State<_ClassTimeDialog> {
                         contentPadding: EdgeInsets.zero,
                         title: const Text('上课时间'),
                         subtitle: Text(_fmt(_start),
-                            style: const TextStyle(fontSize: 16)),
+                            style: const TextStyle(fontSize: AppTypography.body)),
                         onTap: () => _pickTime(true),
                       ),
                     ),
@@ -1598,7 +1615,7 @@ class _ClassTimeDialogState extends State<_ClassTimeDialog> {
                         contentPadding: EdgeInsets.zero,
                         title: const Text('下课时间'),
                         subtitle: Text(_fmt(_end),
-                            style: const TextStyle(fontSize: 16)),
+                            style: const TextStyle(fontSize: AppTypography.body)),
                         onTap: () => _pickTime(false),
                       ),
                     ),
@@ -1615,7 +1632,7 @@ class _ClassTimeDialogState extends State<_ClassTimeDialog> {
                       : _weeks!.isEmpty
                           ? '未选择'
                           : ScheduleMath.weeksToText(_weeks!),
-                  style: const TextStyle(fontSize: 13),
+                  style: const TextStyle(fontSize: AppTypography.caption),
                 ),
                 trailing: TextButton(
                   onPressed: _pickWeeks,
@@ -1624,8 +1641,8 @@ class _ClassTimeDialogState extends State<_ClassTimeDialog> {
               ),
               const SizedBox(height: 4),
               Text(
-                '节次段按楼宇时间段自动带出时间：未单独设置地点时用总体楼宇，可再手动微调',
-                style: TextStyle(fontSize: 11, color: theme.colorScheme.outline),
+                '时间已按楼宇时段填入，可手动调整',
+                style: TextStyle(fontSize: AppTypography.caption, color: theme.colorScheme.outline),
               ),
                   ],
                 ),
@@ -1639,7 +1656,7 @@ class _ClassTimeDialogState extends State<_ClassTimeDialog> {
                 child: Text(
                   _error!,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: AppTypography.caption,
                     color: theme.colorScheme.error,
                   ),
                 ),
@@ -1860,8 +1877,8 @@ class _WeeksMultiDialogState extends State<_WeeksMultiDialog> {
             child: Text(
               '$w',
               style: TextStyle(
-                fontSize: 13,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                fontSize: AppTypography.body,
+                fontWeight: selected ? FontWeight.w600 : null,
                 color: selected ? scheme.onPrimary : scheme.onSurface,
               ),
             ),
@@ -2010,14 +2027,14 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
       ValueChanged<double> onChanged, String Function(double) labelOf) {
     return Row(
       children: [
-        SizedBox(width: 36, child: Text(label, style: const TextStyle(fontSize: 13))),
+        SizedBox(width: 36, child: Text(label, style: const TextStyle(fontSize: AppTypography.body))),
         Expanded(
           child: Slider(value: value, min: min, max: max, onChanged: onChanged),
         ),
         SizedBox(
           width: 44,
           child: Text(labelOf(value),
-              textAlign: TextAlign.right, style: const TextStyle(fontSize: 12)),
+              textAlign: TextAlign.right, style: const TextStyle(fontSize: AppTypography.caption)),
         ),
       ],
     );

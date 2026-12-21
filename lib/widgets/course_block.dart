@@ -207,8 +207,6 @@ class CourseBlock extends StatelessWidget {
                                 fontSize: 8 * scale * _fontK,
                                 height: 1.2,
                                 color: textColor,
-                                // 单周模式的地点是唯一信息行，加粗突出。
-                                fontWeight: showWeeks ? null : FontWeight.w600,
                               ),
                             ),
                         ],

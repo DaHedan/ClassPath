@@ -11,6 +11,7 @@ import 'package:zxing2/qrcode.dart' as zxing;
 
 import '../models/course.dart';
 import '../models/schedule.dart';
+import '../theme/app_typography.dart';
 
 /// 分享包：一张课程表 + 其全部课程。
 ///
@@ -600,8 +601,8 @@ class ScheduleShareService {
       text: TextSpan(
         text: title,
         style: const TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
+          fontSize: AppTypography.title,
+          fontWeight: FontWeight.w600,
           color: Color(0xFF222222),
           height: 1.3,
         ),
@@ -614,14 +615,14 @@ class ScheduleShareService {
     final subTp = TextPainter(
       text: TextSpan(
         text: subtitle,
-        style: const TextStyle(fontSize: 12, color: Color(0xFF888888)),
+        style: const TextStyle(fontSize: AppTypography.caption, color: Color(0xFF888888)),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
     final tipTp = TextPainter(
       text: TextSpan(
         text: tip,
-        style: const TextStyle(fontSize: 12, color: Color(0xFF666666)),
+        style: const TextStyle(fontSize: AppTypography.caption, color: Color(0xFF666666)),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
@@ -629,8 +630,7 @@ class ScheduleShareService {
       text: const TextSpan(
         text: '课途',
         style: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
+          fontSize: AppTypography.body,
           color: Color(0xFF333333),
         ),
       ),

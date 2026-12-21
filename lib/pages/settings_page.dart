@@ -5,6 +5,7 @@ import '../models/app_settings.dart';
 import '../services/notification_service.dart';
 import '../state/app_state.dart';
 import 'user_agreement_page.dart';
+import '../theme/app_typography.dart';
 
 /// 设置页：主页显示模式、深浅主题、提醒方式。
 class SettingsPage extends StatelessWidget {
@@ -67,7 +68,7 @@ class SettingsPage extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.settings_outlined),
             title: const Text('通知设置'),
-            subtitle: const Text('通知开关、声音、锁屏显示请到系统设置中管理'),
+            subtitle: const Text('在系统设置中管理通知'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => NotificationService.instance
                 .openSystemNotificationSettings(),
@@ -145,7 +146,7 @@ class SettingsPage extends StatelessWidget {
         child: Text(
           title,
           style: TextStyle(
-            fontSize: 13,
+            fontSize: AppTypography.body,
             fontWeight: FontWeight.w600,
             color: theme.colorScheme.primary,
           ),

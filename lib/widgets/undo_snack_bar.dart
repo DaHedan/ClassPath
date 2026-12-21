@@ -104,9 +104,6 @@ class _UndoSnackBarContentState extends State<_UndoSnackBarContent>
                 onPressed: widget.onUndo,
                 style: TextButton.styleFrom(
                   foregroundColor: scheme.primary,
-                  textStyle: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 10,

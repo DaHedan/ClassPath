@@ -12,6 +12,7 @@ import '../models/schedule.dart';
 import '../services/holiday_service.dart';
 import '../services/schedule_math.dart';
 import 'course_block.dart';
+import '../theme/app_typography.dart';
 
 /// 课程表网格的横向滚动控制：用于把某一天的列滚动到屏幕中央。
 class TimetableGridController {
@@ -782,7 +783,7 @@ class _TimetableGridState extends State<TimetableGrid>
                 child: Text(
                   '节次',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: AppTypography.caption,
                     color: theme.colorScheme.outline,
                   ),
                 ),
@@ -996,7 +997,7 @@ class _TimetableGridState extends State<TimetableGrid>
                     child: Text(
                       '节次',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: AppTypography.caption,
                         color: theme.colorScheme.outline,
                       ),
                     ),
@@ -1269,7 +1270,7 @@ class _TimetableGridState extends State<TimetableGrid>
                             label,
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: AppTypography.caption,
                               color: theme.colorScheme.outline,
                             ),
                           ),
@@ -1407,12 +1408,12 @@ class _TimetableGridState extends State<TimetableGrid>
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
-              child: const Text(
+              child: Text(
                 '今天',
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: AppTypography.caption,
                   fontWeight: FontWeight.w600,
-                  color: Colors.white,
+                  color: theme.colorScheme.onPrimary,
                 ),
               ),
             ),
@@ -1421,8 +1422,7 @@ class _TimetableGridState extends State<TimetableGrid>
           Text(
             ScheduleMath.weekdayName(w),
             style: TextStyle(
-              fontSize: 16 * _scale,
-              fontWeight: FontWeight.w700,
+              fontSize: AppTypography.title * _scale,
               color: isToday ? primary : theme.colorScheme.onSurface,
             ),
           ),
@@ -1432,7 +1432,7 @@ class _TimetableGridState extends State<TimetableGrid>
               ScheduleMath.dateOf(headerWeek, w, widget.schedule),
             ),
             style: TextStyle(
-              fontSize: 12 * _scale,
+              fontSize: AppTypography.caption * _scale,
               color: theme.colorScheme.outline,
             ),
           ),
@@ -1724,9 +1724,8 @@ class _TimetableGridState extends State<TimetableGrid>
           children: [
             Text(
               ScheduleMath.weekdayName(w),
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
+              style: TextStyle(
+                fontSize: AppTypography.body * _scale,
               ),
             ),
             if (widget.mode != TimetableMode.semester)
@@ -1738,7 +1737,7 @@ class _TimetableGridState extends State<TimetableGrid>
             ScheduleMath.dateOf(headerWeek, w, widget.schedule),
           ),
           style: TextStyle(
-            fontSize: 9,
+            fontSize: AppTypography.caption,
             color: theme.colorScheme.outline,
           ),
         ),
@@ -1756,9 +1755,7 @@ class _TimetableGridState extends State<TimetableGrid>
       margin: const EdgeInsets.only(left: 3),
       padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 0.5),
       decoration: ShapeDecoration(
-        color: isRest
-            ? theme.colorScheme.errorContainer
-            : theme.colorScheme.tertiaryContainer,
+        color: theme.colorScheme.surfaceContainerHighest,
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(4),
         ),
@@ -1766,11 +1763,9 @@ class _TimetableGridState extends State<TimetableGrid>
       child: Text(
         isRest ? '休' : '班',
         style: TextStyle(
-          fontSize: 8,
+          fontSize: AppTypography.caption,
           fontWeight: FontWeight.w600,
-          color: isRest
-              ? theme.colorScheme.onErrorContainer
-              : theme.colorScheme.onTertiaryContainer,
+          color: theme.colorScheme.onSurfaceVariant,
         ),
       ),
     );
@@ -1794,7 +1789,7 @@ class _TimetableGridState extends State<TimetableGrid>
           child: Center(
             child: Text(
               '$p',
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: AppTypography.body),
             ),
           ),
         ),
@@ -1965,7 +1960,7 @@ class _TimetableGridState extends State<TimetableGrid>
     return Container(
       width: width,
       height: 24,
-      color: theme.colorScheme.tertiaryContainer.withValues(alpha: 0.55),
+      color: theme.colorScheme.surfaceContainerHighest,
       alignment: Alignment.center,
       child: text == null
           ? null
@@ -1974,7 +1969,7 @@ class _TimetableGridState extends State<TimetableGrid>
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 10,
+                fontSize: AppTypography.caption,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),

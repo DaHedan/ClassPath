@@ -7,6 +7,7 @@ import '../services/schedule_math.dart';
 import '../state/app_state.dart';
 import '../widgets/undo_snack_bar.dart';
 import 'course_form_page.dart';
+import '../theme/app_typography.dart';
 
 /// 课程详情页：展示某门课程的全部信息，并可编辑/删除。
 ///
@@ -34,7 +35,7 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
         child: AlertDialog(
           title: const Text('删除课程'),
           content: Text(
-            '确定删除课程「${c.name}」吗？删除后可在底部提示中点击「撤销」恢复。',
+            '确定删除课程「${c.name}」吗？删除后仍可撤销。',
           ),
           actions: [
             TextButton(
@@ -42,7 +43,9 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
                 child: const Text('取消')),
             TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('删除', style: TextStyle(color: Colors.red))),
+                child: Text('删除',
+                    style:
+                        TextStyle(color: Theme.of(ctx).colorScheme.error))),
           ],
         ),
       ),
@@ -142,8 +145,8 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
                     children: [
                       Text(c.name,
                           style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
+                              fontSize: AppTypography.title,
+                              fontWeight: FontWeight.w600,
                               color: Color(c.colorValue)
                                       .computeLuminance() >
                                   0.5
@@ -153,7 +156,7 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
                         '编号 ${c.id}'
                         '${c.teacher == null || c.teacher!.isEmpty ? '' : ' · ${c.teacher}'}',
                         style: TextStyle(
-                            fontSize: 12,
+                            fontSize: AppTypography.caption,
                             color: Colors.black.withValues(alpha: 0.6)),
                       ),
                     ],
@@ -222,7 +225,7 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
           Text(
             title,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: AppTypography.body,
               fontWeight: FontWeight.w600,
               color: theme.colorScheme.primary,
             ),
@@ -231,7 +234,7 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
           for (final line in lines)
             Padding(
               padding: const EdgeInsets.only(bottom: 2),
-              child: Text(line, style: const TextStyle(fontSize: 14)),
+              child: Text(line, style: const TextStyle(fontSize: AppTypography.body)),
             ),
         ],
       ),

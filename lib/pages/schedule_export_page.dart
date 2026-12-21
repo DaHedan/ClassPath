@@ -9,6 +9,7 @@ import '../models/course.dart';
 import '../models/schedule.dart';
 import '../services/schedule_share_service.dart';
 import '../widgets/share_sheet.dart';
+import '../theme/app_typography.dart';
 
 /// 导出课程表：展示二维码。
 ///
@@ -287,7 +288,7 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
               subtitle: Text(
                 '${s.info} · $_courseCount门课\n'
                 '第一周周一 ${_dateText(s.firstMonday)}',
-                style: const TextStyle(fontSize: 12),
+                style: const TextStyle(fontSize: AppTypography.caption),
               ),
               isThreeLine: true,
             ),
@@ -300,7 +301,7 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
               title: const Text('分享内容'),
               subtitle: Text(
                 _optionsSummary(),
-                style: const TextStyle(fontSize: 12),
+                style: const TextStyle(fontSize: AppTypography.caption),
               ),
               trailing: const Icon(Icons.chevron_right, size: 20),
               onTap: _busy ? null : _openOptions,
@@ -316,7 +317,7 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
                   Text(
                     '扫码导入此课程表',
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: AppTypography.body,
                       fontWeight: FontWeight.w600,
                       color: theme.colorScheme.primary,
                     ),
@@ -326,11 +327,11 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Text(
-                        '课程表内容过大，二维码无法清晰承载。\n'
-                        '请使用下方「${_isMobile ? '分享课程表' : '保存数据文件'}」导出。',
+                        '课程表内容过多，无法生成二维码。\n'
+                        '请使用下方「${_isMobile ? '分享数据文件' : '保存数据文件'}」导出。',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: AppTypography.caption,
                           color: theme.colorScheme.outline,
                         ),
                       ),
@@ -368,9 +369,9 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
                     if (_compressed) ...[
                       const SizedBox(height: 12),
                       Text(
-                        '课程表内容较长，二维码已自动压缩编码',
+                        '二维码已自动精简，可正常使用',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: AppTypography.caption,
                           color: theme.colorScheme.outline,
                         ),
                       ),
@@ -410,11 +411,9 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
           ),
           const SizedBox(height: 12),
           Text(
-            _isMobile
-                ? '对方保存文件后，在课途「导入」中选择即可还原课程表。'
-                : '在其他设备上可通过「导入」读取此文件或扫描二维码。',
+            '在另一台设备的课途「导入」中，选择此文件或扫码即可。',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: theme.colorScheme.outline),
+            style: TextStyle(fontSize: AppTypography.caption, color: theme.colorScheme.outline),
           ),
         ],
       ),
@@ -547,7 +546,7 @@ class _ShareOptionsDialogState extends State<_ShareOptionsDialog> {
                             for (final c in excluded)
                               InputChip(
                                 label: Text(c.name),
-                                labelStyle: const TextStyle(fontSize: 12),
+                                labelStyle: const TextStyle(fontSize: AppTypography.caption),
                                 visualDensity: VisualDensity.compact,
                                 shape: const RoundedSuperellipseBorder(
                                   borderRadius:
@@ -626,7 +625,7 @@ class _CourseExcludeDialogState extends State<_CourseExcludeDialog> {
                 ),
                 subtitle: c.id.trim().isEmpty
                     ? null
-                    : Text(c.id, style: const TextStyle(fontSize: 11)),
+                    : Text(c.id, style: const TextStyle(fontSize: AppTypography.caption)),
                 value: _selected.contains(c.uid),
                 onChanged: (v) => setState(() {
                   if (v ?? false) {

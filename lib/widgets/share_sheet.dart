@@ -2,11 +2,12 @@ import 'dart:convert';
 import 'dart:io' show File, Platform;
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
 import 'package:share_plus/share_plus.dart';
+import '../theme/app_typography.dart';
 
 /// 与 Android 原生端（MainActivity）的分享通道：
 /// 把内存文件直接分享给指定应用（微信 / QQ）。
@@ -179,7 +180,8 @@ Future<void> showShareSheet(
             try {
               await action();
             } catch (e) {
-              toast('${failPrefix ?? "操作失败"}：$e');
+              debugPrint('${failPrefix ?? "操作失败"}: $e');
+              toast('${failPrefix ?? "操作失败"}，请重试');
             } finally {
               if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
             }
@@ -204,7 +206,7 @@ Future<void> showShareSheet(
             } catch (_) {
               ok = false;
             }
-            if (!ok) toast('未安装 $label，或分享失败');
+            if (!ok) toast('无法分享到 $label，请确认已安装该应用');
             if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
           }
 
@@ -270,9 +272,7 @@ Future<void> showShareSheet(
                           icon: isImage
                               ? Icons.image_outlined
                               : Icons.file_download_outlined,
-                          color: isImage
-                              ? const Color(0xFF8E44AD)
-                              : const Color(0xFFE67E22),
+                          color: scheme.primary,
                           label: isImage ? '保存图片' : '保存文件',
                           enabled: !busy,
                           loading: activeIndex == 3,
@@ -358,7 +358,7 @@ class _ShareItem extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 label,
-                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                style: TextStyle(fontSize: AppTypography.caption, color: scheme.onSurfaceVariant),
               ),
             ],
           ),

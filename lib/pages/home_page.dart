@@ -15,6 +15,7 @@ import 'schedule_form_page.dart';
 import 'schedule_import_page.dart';
 import 'schedule_list_page.dart';
 import 'settings_page.dart';
+import '../theme/app_typography.dart';
 
 /// 主页：课程表网格。
 ///
@@ -100,10 +101,7 @@ class _HomePageState extends State<HomePage> {
                   color: Theme.of(ctx).colorScheme.primary,
                 ),
                 const SizedBox(width: 10),
-                const Text(
-                  '新建课程表',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
+                const Text('新建课程表'),
               ],
             ),
           ),
@@ -120,10 +118,7 @@ class _HomePageState extends State<HomePage> {
                   color: Theme.of(ctx).colorScheme.primary,
                 ),
                 const SizedBox(width: 10),
-                const Text(
-                  '导入课程表',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
+                const Text('导入课程表'),
               ],
             ),
           ),
@@ -264,14 +259,14 @@ class _HomePageState extends State<HomePage> {
             Text(
               '还没有课程表',
               style: TextStyle(
-                fontSize: 16,
+                fontSize: AppTypography.title,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 4),
             Text(
               '创建课程表后即可开始排课',
-              style: TextStyle(fontSize: 13, color: theme.colorScheme.outline),
+              style: TextStyle(fontSize: AppTypography.body, color: theme.colorScheme.outline),
             ),
             const SizedBox(height: 20),
             FilledButton.icon(
@@ -389,7 +384,7 @@ class _HomePageState extends State<HomePage> {
               schedule.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: AppTypography.title, fontWeight: FontWeight.w600),
             ),
           ),
           const Icon(Icons.arrow_drop_down, size: 20),
@@ -438,18 +433,17 @@ class _HomePageState extends State<HomePage> {
                         child: Text(
                           '第$_week周 · ${ScheduleMath.weekRangeText(schedule, _week)}',
                           style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
+                            fontSize: AppTypography.caption,
                             color: theme.colorScheme.primary,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.expand_more,
                         size: 18,
-                        color: Colors.grey,
+                        color: theme.colorScheme.outline,
                       ),
                     ],
                   ),
@@ -590,7 +584,7 @@ class _ModeToggleState extends State<_ModeToggle>
                 },
                 child: DecoratedBox(
                   decoration: ShapeDecoration(
-                    color: scheme.secondaryContainer,
+                    color: scheme.primaryContainer,
                     shape: _shape,
                   ),
                 ),
@@ -615,7 +609,7 @@ class _ModeToggleState extends State<_ModeToggle>
   }) {
     final selected = mode == widget.value;
     final overlay =
-        selected ? scheme.onSecondaryContainer : scheme.onSurface;
+        selected ? scheme.onPrimaryContainer : scheme.onSurface;
     return Semantics(
       container: true,
       button: true,
@@ -639,7 +633,7 @@ class _ModeToggleState extends State<_ModeToggle>
             // 尚未测量出选中块位置时先由本段自己填色，避免首帧没有高亮。
             decoration: ShapeDecoration(
               color: !measured && selected
-                  ? scheme.secondaryContainer
+                  ? scheme.primaryContainer
                   : Colors.transparent,
               shape: _shape,
             ),
@@ -650,10 +644,9 @@ class _ModeToggleState extends State<_ModeToggle>
                 duration: _duration,
                 curve: Curves.easeOut,
                 style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
+                  fontSize: AppTypography.caption,
                   color: selected
-                      ? scheme.onSecondaryContainer
+                      ? scheme.onPrimaryContainer
                       : scheme.onSurface,
                 ),
                 child: Text(_labels[mode]!),
@@ -730,7 +723,7 @@ class _ExamSectionState extends State<_ExamSection> {
                     Text(
                       '考试安排',
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: AppTypography.body,
                         fontWeight: FontWeight.w600,
                         color: theme.colorScheme.primary,
                       ),
@@ -764,7 +757,7 @@ class _ExamSectionState extends State<_ExamSection> {
               Text(
                 '暂无考试安排',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: AppTypography.caption,
                   color: theme.colorScheme.outline,
                 ),
               )
@@ -821,7 +814,7 @@ class _ExamSectionState extends State<_ExamSection> {
                 Text(
                   c.name,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: AppTypography.caption,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
@@ -865,8 +858,7 @@ class _ExamSectionState extends State<_ExamSection> {
                           child: Text(
                             c.name,
                             style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
+                              fontSize: AppTypography.body,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -878,7 +870,7 @@ class _ExamSectionState extends State<_ExamSection> {
                             child: Text(
                               '编号 ${c.id}',
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: AppTypography.caption,
                                 color: theme.colorScheme.outline,
                               ),
                             ),
@@ -897,7 +889,7 @@ class _ExamSectionState extends State<_ExamSection> {
                           '座位号 ${e.seat!}',
                       ].join(' · '),
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: AppTypography.caption,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                       maxLines: 2,
@@ -906,7 +898,11 @@ class _ExamSectionState extends State<_ExamSection> {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, size: 20, color: Colors.grey),
+              Icon(
+                Icons.chevron_right,
+                size: 20,
+                color: theme.colorScheme.outline,
+              ),
             ],
           ),
         ),
@@ -959,7 +955,7 @@ class _ExamInfoDialog extends StatelessWidget {
                     child: Text(
                       course.name,
                       style: const TextStyle(
-                        fontSize: 16,
+                        fontSize: AppTypography.title,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1062,7 +1058,7 @@ class _CourseInfoDialog extends StatelessWidget {
                     child: Text(
                       course.name,
                       style: const TextStyle(
-                        fontSize: 16,
+                        fontSize: AppTypography.title,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1073,7 +1069,7 @@ class _CourseInfoDialog extends StatelessWidget {
                       child: Text(
                         '编号 ${course.id}',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: AppTypography.caption,
                           color: theme.colorScheme.outline,
                         ),
                       ),
@@ -1154,13 +1150,13 @@ class _InfoRow extends StatelessWidget {
             width: 48,
             child: Text(
               label,
-              style: TextStyle(fontSize: 13, color: theme.colorScheme.outline),
+              style: TextStyle(fontSize: AppTypography.caption, color: theme.colorScheme.outline),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(fontSize: 14, height: 1.35),
+              style: const TextStyle(fontSize: AppTypography.body, height: 1.35),
             ),
           ),
         ],

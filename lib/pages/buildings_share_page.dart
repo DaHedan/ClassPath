@@ -10,6 +10,7 @@ import '../models/schedule.dart';
 import '../services/schedule_share_service.dart';
 import '../widgets/share_sheet.dart';
 import 'qr_scan_page.dart';
+import '../theme/app_typography.dart';
 
 /// 楼宇配置分享页：与「课程表分享」一致，提供二维码与数据文件两种方案
 /// （两者内容相同，任选其一即可）。
@@ -285,7 +286,7 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
             await ScheduleShareService.qrContentFromImageBytes(bytes);
         if (!mounted) return;
         if (content == null) {
-          _snack('图片中未识别到有效的二维码');
+          _snack('未从图片中识别到二维码');
           return;
         }
         _acceptJson(ScheduleShareService.decodePayloadToJson(content));
@@ -350,7 +351,7 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
           ),
           subtitle: Text(
             '共 ${widget.buildings.length} 栋楼宇（含各楼节次时间段）',
-            style: const TextStyle(fontSize: 12),
+            style: const TextStyle(fontSize: AppTypography.caption),
           ),
         ),
       ),
@@ -362,7 +363,7 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
           title: const Text('分享内容'),
           subtitle: Text(
             _optionsSummary(),
-            style: const TextStyle(fontSize: 12),
+            style: const TextStyle(fontSize: AppTypography.caption),
           ),
           trailing: const Icon(Icons.chevron_right, size: 20),
           onTap: _busy ? null : _openOptions,
@@ -378,7 +379,7 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
               Text(
                 '扫码导入这些楼宇',
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: AppTypography.body,
                   fontWeight: FontWeight.w600,
                   color: theme.colorScheme.primary,
                 ),
@@ -391,7 +392,7 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
                     '未选择任何楼宇，无法分享。',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: AppTypography.caption,
                       color: theme.colorScheme.error,
                     ),
                   ),
@@ -400,11 +401,11 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Text(
-                    '楼宇内容过多，二维码装不下。\n'
+                    '楼宇较多，无法生成二维码。\n'
                     '请使用下方「${_isMobile ? '分享数据文件' : '保存数据文件'}」导出。',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: AppTypography.caption,
                       color: theme.colorScheme.outline,
                     ),
                   ),
@@ -452,11 +453,9 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
       ),
       const SizedBox(height: 12),
       Text(
-        _isMobile
-            ? '对方保存后用「导入楼宇配置」的任意一种方式都能读进来。'
-            : '在其他设备上可通过「导入楼宇配置」读取此文件或扫描二维码。',
+        '在另一台设备上打开「导入楼宇配置」，扫码或选择文件即可',
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 12, color: theme.colorScheme.outline),
+        style: TextStyle(fontSize: AppTypography.caption, color: theme.colorScheme.outline),
       ),
     ];
   }
@@ -469,27 +468,27 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
           context,
           icon: Icons.qr_code_scanner,
           title: '扫描二维码',
-          subtitle: '用摄像头扫对方展示的楼宇二维码',
+          subtitle: '扫描另一台设备上的二维码',
           onTap: _scanCamera,
         ),
       _tile(
         context,
         icon: Icons.image_outlined,
         title: '从图片识别',
-        subtitle: '选择一张包含楼宇二维码的图片',
+        subtitle: '选择包含楼宇二维码的图片',
         onTap: _pickQrImage,
       ),
       _tile(
         context,
         icon: Icons.file_open_outlined,
         title: '选择数据文件',
-        subtitle: '支持楼宇配置 .json，也支持整份课程表分享包',
+        subtitle: '选择楼宇配置或课程表分享文件',
         onTap: _pickFile,
       ),
       const SizedBox(height: 12),
       Text(
-        '导入时可选择「替换」现有楼宇，或「追加」到现有列表（重名会自动跳过）。',
-        style: TextStyle(fontSize: 12, color: theme.colorScheme.outline),
+        '导入后可选择替换现有楼宇，或追加；重名会自动跳过。',
+        style: TextStyle(fontSize: AppTypography.caption, color: theme.colorScheme.outline),
       ),
     ];
   }
@@ -507,7 +506,7 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
       child: ListTile(
         leading: Icon(icon, color: theme.colorScheme.primary),
         title: Text(title),
-        subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+        subtitle: Text(subtitle, style: const TextStyle(fontSize: AppTypography.caption)),
         trailing: const Icon(Icons.chevron_right),
         onTap: _busy ? null : onTap,
       ),
@@ -582,7 +581,7 @@ class _BuildingsOptionsDialogState extends State<_BuildingsOptionsDialog> {
                 title: const Text('节次时间段'),
                 subtitle: const Text(
                   '取消后只分享楼宇名称',
-                  style: TextStyle(fontSize: 12),
+                  style: TextStyle(fontSize: AppTypography.caption),
                 ),
               ),
               const Divider(height: 16),
@@ -620,7 +619,7 @@ class _BuildingsOptionsDialogState extends State<_BuildingsOptionsDialog> {
                     widget.buildings[i].periodTimes.isEmpty
                         ? '未设置节次时间'
                         : '共 ${widget.buildings[i].periodTimes.length} 段节次时间',
-                    style: const TextStyle(fontSize: 12),
+                    style: const TextStyle(fontSize: AppTypography.caption),
                   ),
                 ),
             ],

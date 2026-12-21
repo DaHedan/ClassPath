@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_typography.dart';
 
 /// 周次选择对话框：从 1..totalWeeks 中选择一周，点击哪个就切换哪个。
 Future<int?> showWeekPicker(
@@ -83,9 +84,9 @@ class _WeekPickerDialog extends StatelessWidget {
                     child: Text(
                       '$week',
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: AppTypography.body,
                         fontWeight:
-                            isSelected ? FontWeight.w600 : FontWeight.w500,
+                            isSelected ? FontWeight.w600 : null,
                         color:
                             isSelected ? scheme.onPrimary : scheme.onSurface,
                       ),

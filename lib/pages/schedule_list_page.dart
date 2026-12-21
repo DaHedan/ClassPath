@@ -12,6 +12,7 @@ import 'schedule_export_page.dart';
 import 'schedule_form_page.dart';
 import 'schedule_import_page.dart';
 import 'settings_page.dart';
+import '../theme/app_typography.dart';
 
 /// 课程表管理页（主页右上角菜单进入）：
 /// 添加 / 编辑 / 删除课程表，选择正在使用的课程表，进入设置。
@@ -71,7 +72,7 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
           title: const Text('删除所选课程表'),
           content: Text(
             '确定删除所选的 ${ids.length} 张课程表吗？'
-            '其中的课程将一并删除，删除后可在底部提示中点击「撤销」恢复。',
+            '其中的课程将一并删除，删除后仍可撤销。',
           ),
           actions: [
             TextButton(
@@ -80,7 +81,9 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('删除', style: TextStyle(color: Colors.red)),
+              child: Text('删除',
+                    style: TextStyle(
+                        color: Theme.of(ctx).colorScheme.error)),
             ),
           ],
         ),
@@ -129,7 +132,7 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
             title: const Text('删除课程表'),
             content: Text(
               '确定删除「$name」吗？该课程表下的所有课程将一并删除，'
-              '删除后可在底部提示中点击「撤销」恢复。',
+              '删除后仍可撤销。',
             ),
             actions: [
               TextButton(
@@ -138,7 +141,9 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
               ),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('删除', style: TextStyle(color: Colors.red)),
+                child: Text('删除',
+                    style: TextStyle(
+                        color: Theme.of(ctx).colorScheme.error)),
               ),
             ],
           ),
@@ -265,7 +270,7 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
                               // drag_indicator 是竖排圆点，比横排的 drag_handle 窄。
                               Icons.drag_indicator,
                               size: 20,
-                              color: Colors.grey,
+                              color: theme.colorScheme.outline,
                             ),
                           ),
                         ),
@@ -321,7 +326,7 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
                             ),
                             subtitle: Text(
                               '${s.info} · ${app.coursesOf(s.id).length}门课${singleSchedule ? ' · 当前' : ''}',
-                              style: const TextStyle(fontSize: 12),
+                              style: const TextStyle(fontSize: AppTypography.caption),
                             ),
                             isThreeLine: false,
                             onTap: _deleting
@@ -395,12 +400,18 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
                                         value: 'delete',
                                         child: Row(
                                           children: [
-                                            const Icon(Icons.delete_outline,
-                                                size: 18, color: Colors.red),
+                                            Icon(
+                                              Icons.delete_outline,
+                                              size: 18,
+                                              color: theme.colorScheme.error,
+                                            ),
                                             const SizedBox(width: 10),
-                                            const Text('删除',
-                                                style: TextStyle(
-                                                    color: Colors.red)),
+                                            Text(
+                                              '删除',
+                                              style: TextStyle(
+                                                color: theme.colorScheme.error,
+                                              ),
+                                            ),
                                           ],
                                         ),
                                       ),
@@ -526,7 +537,7 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
           title: const Text('删除所选课程'),
           content: Text(
             '确定删除所选的 ${uids.length} 门课程吗？'
-            '删除后可在底部提示中点击「撤销」恢复。',
+            '删除后仍可撤销。',
           ),
           actions: [
             TextButton(
@@ -535,7 +546,9 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('删除', style: TextStyle(color: Colors.red)),
+              child: Text('删除',
+                    style: TextStyle(
+                        color: Theme.of(ctx).colorScheme.error)),
             ),
           ],
         ),
@@ -618,7 +631,7 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: AppTypography.body,
                       fontWeight: FontWeight.w600,
                       color: theme.colorScheme.primary,
                     ),
@@ -634,7 +647,7 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
                     ),
                     child: const Text(
                       '取消',
-                      style: TextStyle(fontSize: 13),
+                      style: TextStyle(fontSize: AppTypography.body),
                     ),
                   )
                 else
@@ -655,7 +668,7 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
                 Text(
                   '${courses.length}门',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: AppTypography.caption,
                     color: theme.colorScheme.outline,
                   ),
                 ),
@@ -683,7 +696,7 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
                     ),
                     child: Text(
                       allSelected ? '取消全选' : '全选',
-                      style: const TextStyle(fontSize: 13),
+                      style: const TextStyle(fontSize: AppTypography.body),
                     ),
                   ),
                   const Spacer(),
@@ -692,11 +705,17 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
                         ? null
                         : _deleteSelected,
                     style: FilledButton.styleFrom(
+                      backgroundColor: theme.colorScheme.errorContainer,
+                      foregroundColor: theme.colorScheme.onErrorContainer,
+                      disabledBackgroundColor:
+                          theme.colorScheme.onSurface.withValues(alpha: 0.12),
+                      disabledForegroundColor:
+                          theme.colorScheme.onSurface.withValues(alpha: 0.38),
                       minimumSize: const Size(0, 34),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     child: _deleting
-                        ? const Row(
+                        ? Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               SizedBox(
@@ -704,10 +723,11 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
                                 height: 14,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
+                                  color: theme.colorScheme.onErrorContainer,
                                 ),
                               ),
-                              SizedBox(width: 6),
-                              Text('删除中…'),
+                              const SizedBox(width: 6),
+                              const Text('删除中…'),
                             ],
                           )
                         : Text('删除所选（${_selected.length}）'),
@@ -722,7 +742,7 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
                 child: Text(
                   '该课程表暂无课程',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: AppTypography.caption,
                     color: theme.colorScheme.outline,
                   ),
                 ),
@@ -766,7 +786,7 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
                               // drag_indicator 是竖排圆点，比横排的 drag_handle 窄。
                               Icons.drag_indicator,
                               size: 18,
-                              color: Colors.grey,
+                              color: theme.colorScheme.outline,
                             ),
                           ),
                         ),
@@ -824,15 +844,12 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
               child: Text.rich(
                 TextSpan(
                   children: [
-                    TextSpan(
-                      text: c.name,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
+                    TextSpan(text: c.name),
                     if (detail.isNotEmpty)
                       TextSpan(
                         text: ' · $detail',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: AppTypography.caption,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
@@ -840,11 +857,15 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13),
+                style: const TextStyle(fontSize: AppTypography.body),
               ),
             ),
             if (!_selecting)
-              Icon(Icons.chevron_right, size: 18, color: Colors.grey),
+              Icon(
+                Icons.chevron_right,
+                size: 18,
+                color: theme.colorScheme.outline,
+              ),
           ],
         ),
       ),

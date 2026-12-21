@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../services/schedule_share_service.dart';
 import '../state/app_state.dart';
 import 'qr_scan_page.dart';
+import '../theme/app_typography.dart';
 
 /// 导入课程表：从 .json 文件 / 二维码图片 / 摄像头扫码导入。
 ///
@@ -133,9 +134,7 @@ class _ScheduleImportPageState extends State<ScheduleImportPage> {
     if (ok != true || !mounted) return;
     final result = await context.read<AppState>().importSchedules([pkg]);
     if (!mounted) return;
-    final msg = result.renamed > 0
-        ? '已导入「${result.names.join('、')}」（重名已加副本后缀）'
-        : '已导入「${result.names.join('、')}」';
+    final msg = '已导入「${result.names.join('、')}」';
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(msg)));
@@ -156,9 +155,12 @@ class _ScheduleImportPageState extends State<ScheduleImportPage> {
           backgroundColor: theme.colorScheme.primaryContainer,
           child: Icon(icon, color: theme.colorScheme.primary),
         ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
-        trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+        title: Text(title),
+        subtitle: Text(subtitle, style: const TextStyle(fontSize: AppTypography.caption)),
+        trailing: Icon(
+          Icons.chevron_right,
+          color: theme.colorScheme.outline,
+        ),
         onTap: _busy ? null : onTap,
       ),
     );
@@ -176,15 +178,9 @@ class _ScheduleImportPageState extends State<ScheduleImportPage> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-          Text(
-            '课程表数据在各端格式一致，可从 Windows / Android / iOS / Web '
-            '任意一端导出的文件或二维码导入。',
-            style: TextStyle(fontSize: 13, color: theme.colorScheme.outline),
-          ),
-          const SizedBox(height: 12),
           _option(
             icon: Icons.folder_open_outlined,
-            title: '从 .json 文件导入',
+            title: '选择课程表文件',
             subtitle: '选择「课途」导出的课程表文件',
             onTap: _pickJsonFile,
           ),
@@ -206,10 +202,9 @@ class _ScheduleImportPageState extends State<ScheduleImportPage> {
             ),
               const SizedBox(height: 12),
               Text(
-                '导入的课程表会作为新课程表加入列表，不会覆盖现有数据；'
-                '重名时会自动添加「（副本N）」后缀。',
+                '导入后会作为新课程表保留，不会覆盖已有课程表。',
                 style: TextStyle(
-                    fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                    fontSize: AppTypography.caption, color: theme.colorScheme.onSurfaceVariant),
               ),
             ],
           ),

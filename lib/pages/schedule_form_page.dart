@@ -10,6 +10,7 @@ import '../widgets/search_select.dart';
 import '../widgets/undo_snack_bar.dart';
 import 'building_edit_page.dart';
 import 'buildings_share_page.dart';
+import '../theme/app_typography.dart';
 
 /// 课程表表单页：名称、总周数、第一周周一日期、一日总节数、
 /// 学校楼宇（至少一个，可复制时间段/楼宇）、用餐时间。
@@ -196,7 +197,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
         child: AlertDialog(
           title: const Text('删除所选楼宇'),
           content: Text(
-            '确定删除所选的 $count 栋楼宇吗？删除后可在底部提示中点击「撤销」恢复。',
+            '确定删除所选的 $count 栋楼宇吗？删除后仍可撤销。',
           ),
           actions: [
             TextButton(
@@ -205,7 +206,9 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('删除', style: TextStyle(color: Colors.red)),
+              child: Text('删除',
+                    style: TextStyle(
+                        color: Theme.of(ctx).colorScheme.error)),
             ),
           ],
         ),
@@ -456,7 +459,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
               padding: const EdgeInsets.only(bottom: 4),
               child: Text(
                 _firstMondayError!,
-                style: TextStyle(fontSize: 12, color: theme.colorScheme.error),
+                style: TextStyle(fontSize: AppTypography.caption, color: theme.colorScheme.error),
               ),
             ),
           const Divider(height: 32),
@@ -466,7 +469,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
                 _selectingBuildings
                     ? '已选 ${_selectedBuildings.length} 栋'
                     : '学校楼宇',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                style: TextStyle(fontSize: AppTypography.body, fontWeight: FontWeight.w600),
               ),
               const Spacer(),
               if (_selectingBuildings) ...[
@@ -527,7 +530,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
                 _buildingsError!,
-                style: TextStyle(fontSize: 12, color: theme.colorScheme.error),
+                style: TextStyle(fontSize: AppTypography.caption, color: theme.colorScheme.error),
               ),
             ),
           if (_buildings.isEmpty && _buildingsError == null)
@@ -536,7 +539,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
               child: Text(
                 '至少添加一个楼宇，如第一教学楼',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: AppTypography.caption,
                   color: theme.colorScheme.outline,
                 ),
               ),
@@ -573,11 +576,11 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
                             )
                           : ReorderableDragStartListener(
                               index: index,
-                              child: const Icon(
+                              child: Icon(
                                 // drag_indicator 是竖排圆点，比横排的 drag_handle 窄。
                                 Icons.drag_indicator,
                                 size: 20,
-                                color: Colors.grey,
+                                color: theme.colorScheme.outline,
                               ),
                             ),
                       title: Text(
@@ -589,7 +592,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
                         b.periodTimes.isEmpty
                             ? '未设置节次时间段'
                             : '${b.periodTimes.length}个时间段 · ${b.periodTimes.first.display}',
-                        style: const TextStyle(fontSize: 11),
+                        style: const TextStyle(fontSize: AppTypography.caption),
                       ),
                       onTap: _selectingBuildings
                           ? () => _toggleBuilding(b)
@@ -607,7 +610,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
                               ),
                               onPressed: () => _copyRangesFromBuilding(b),
                               child: const Text('从其他楼宇复制',
-                                  style: TextStyle(fontSize: 12)),
+                                  style: TextStyle(fontSize: AppTypography.caption)),
                             ),
                     ),
                   ),
@@ -617,7 +620,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
           const Divider(height: 32),
           Text(
             '用餐时间',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            style: TextStyle(fontSize: AppTypography.body, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 4),
           _mealDropdown(
@@ -713,13 +716,12 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
         children: [
           Text(
             '调休安排',
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            style: const TextStyle(fontSize: AppTypography.body, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 4),
           Text(
-            '请先设置「第一周周一的日期」与「总周数」，'
-            '再查看和安排放假停课与补班搬课',
-            style: TextStyle(fontSize: 12, color: theme.colorScheme.outline),
+            '先设置第一周日期和总周数',
+            style: TextStyle(fontSize: AppTypography.caption, color: theme.colorScheme.outline),
           ),
         ],
       );
@@ -748,23 +750,23 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
       children: [
         Text(
           '调休安排',
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          style: const TextStyle(fontSize: AppTypography.body, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 4),
         Text(
-          '放假日期自动停课；周末补班日可选择沿用本学期任意放假日期的课表上课',
-          style: TextStyle(fontSize: 12, color: theme.colorScheme.outline),
+          '放假自动停课；补班日可选择上哪天的课',
+          style: TextStyle(fontSize: AppTypography.caption, color: theme.colorScheme.outline),
         ),
         const SizedBox(height: 8),
         if (app.holidays.isEmpty)
           Text(
-            '正在获取节假日调休数据…（保存课程表后也会自动拉取）',
-            style: TextStyle(fontSize: 12, color: theme.colorScheme.outline),
+            '正在获取节假日安排…',
+            style: TextStyle(fontSize: AppTypography.caption, color: theme.colorScheme.outline),
           )
         else if (weekendDays.isEmpty || restDays.isEmpty)
           Text(
             '这个学期没有需要安排的补班日',
-            style: TextStyle(fontSize: 12, color: theme.colorScheme.outline),
+            style: TextStyle(fontSize: AppTypography.caption, color: theme.colorScheme.outline),
           )
         else
           for (final d in weekendDays) _rescheduleTile(theme, d, restDays),
@@ -802,14 +804,13 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
                   child: Text(
                     '${d.month}月${d.day}日 '
                     '${ScheduleMath.weekdayName(d.weekday)}（补班）',
-                    style: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w600),
+                    style: const TextStyle(fontSize: AppTypography.body),
                   ),
                 ),
                 Text(
                   '第$week周',
                   style: TextStyle(
-                      fontSize: 11, color: theme.colorScheme.outline),
+                      fontSize: AppTypography.caption, color: theme.colorScheme.outline),
                 ),
               ],
             ),
@@ -890,7 +891,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
           content: Text(
             '将用「${schedule.name}」的 ${schedule.buildings.length} 栋楼宇'
             '替换当前的 ${_buildings.length} 栋楼宇，继续吗？',
-            style: const TextStyle(fontSize: 14, height: 1.6),
+            style: const TextStyle(fontSize: AppTypography.body, height: 1.6),
           ),
           actions: [
             TextButton(
@@ -945,8 +946,8 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
         builder: (ctx) => AlertDialog(
           title: const Text('导入楼宇'),
           content: Text(
-            '导入内容有 ${imported.length} 栋楼宇，当前已有 ${_buildings.length} 栋。',
-            style: const TextStyle(fontSize: 14, height: 1.6),
+            '导入 ${imported.length} 栋楼宇，当前已有 ${_buildings.length} 栋。',
+            style: const TextStyle(fontSize: AppTypography.body, height: 1.6),
           ),
           actions: [
             TextButton(
@@ -987,7 +988,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
     _snack(
       skipped == 0
           ? '已导入 $added 栋楼宇'
-          : '已导入 $added 栋楼宇（跳过 $skipped 栋重名）',
+          : '已导入 $added 栋楼宇（跳过 $skipped 栋同名楼宇）',
     );
   }
 
@@ -1103,7 +1104,7 @@ class _NumberStepperTileState extends State<_NumberStepperTile> {
       children: [
         Row(
           children: [
-            Text(widget.label, style: const TextStyle(fontSize: 14)),
+            Text(widget.label, style: const TextStyle(fontSize: AppTypography.body)),
             const Spacer(),
             IconButton(
               icon: const Icon(Icons.remove_circle_outline),
@@ -1122,15 +1123,14 @@ class _NumberStepperTileState extends State<_NumberStepperTile> {
                   FilteringTextInputFormatter.digitsOnly,
                   _RangeIntFormatter(min: widget.min, max: widget.max),
                 ],
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                style: const TextStyle(fontSize: AppTypography.body),
                 decoration: InputDecoration(
                   isDense: true,
                   filled: true,
                   fillColor: theme.colorScheme.surfaceContainerHighest,
                   hintText: '未设置',
                   hintStyle: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.normal,
+                    fontSize: AppTypography.caption,
                     color: theme.colorScheme.outline,
                   ),
                   contentPadding: const EdgeInsets.symmetric(vertical: 8),
@@ -1163,7 +1163,7 @@ class _NumberStepperTileState extends State<_NumberStepperTile> {
               child: Text(
                 widget.errorText!,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: AppTypography.caption,
                   color: theme.colorScheme.error,
                 ),
               ),

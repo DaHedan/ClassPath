@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'pages/home_page.dart';
 import 'services/notification_service.dart';
 import 'state/app_state.dart';
+import 'theme/app_typography.dart';
 
 /// 当前《用户协议》版本号。
 /// 协议内容变更时：同步修改这里的版本号与
@@ -32,10 +33,46 @@ const _popupMenuShape = RoundedSuperellipseBorder(
 );
 
 ThemeData _buildAppTheme(Brightness brightness) {
+  final colorScheme = ColorScheme.fromSeed(
+    seedColor: const Color(0xFF5B8DEF),
+    brightness: brightness,
+  );
+  final base = ThemeData(colorScheme: colorScheme).textTheme.apply(
+        bodyColor: colorScheme.onSurface,
+        displayColor: colorScheme.onSurface,
+      );
+  // 所有 Material 默认文字样式都收拢到四档字号，避免按钮、弹窗、
+  // 列表等控件再带回 Material 默认的 16/20/24 等字号。
+  final textTheme = base.copyWith(
+    displayLarge: base.displayLarge?.copyWith(fontSize: AppTypography.display),
+    displayMedium: base.displayMedium?.copyWith(fontSize: AppTypography.display),
+    displaySmall: base.displaySmall?.copyWith(fontSize: AppTypography.display),
+    headlineLarge: base.headlineLarge?.copyWith(fontSize: AppTypography.title),
+    headlineMedium:
+        base.headlineMedium?.copyWith(fontSize: AppTypography.title),
+    headlineSmall: base.headlineSmall?.copyWith(fontSize: AppTypography.title),
+    titleLarge: base.titleLarge?.copyWith(fontSize: AppTypography.title),
+    titleMedium: base.titleMedium?.copyWith(fontSize: AppTypography.body),
+    titleSmall: base.titleSmall?.copyWith(fontSize: AppTypography.body),
+    bodyLarge: base.bodyLarge?.copyWith(fontSize: AppTypography.body),
+    bodyMedium: base.bodyMedium?.copyWith(fontSize: AppTypography.body),
+    bodySmall: base.bodySmall?.copyWith(fontSize: AppTypography.caption),
+    labelLarge: base.labelLarge?.copyWith(fontSize: AppTypography.body),
+    labelMedium: base.labelMedium?.copyWith(fontSize: AppTypography.caption),
+    labelSmall: base.labelSmall?.copyWith(fontSize: AppTypography.caption),
+  );
   return ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFF5B8DEF),
-      brightness: brightness,
+    colorScheme: colorScheme,
+    textTheme: textTheme,
+    listTileTheme: ListTileThemeData(
+      titleTextStyle: base.bodyLarge?.copyWith(
+        fontSize: AppTypography.body,
+        color: colorScheme.onSurface,
+      ),
+      subtitleTextStyle: base.bodySmall?.copyWith(
+        fontSize: AppTypography.caption,
+        color: colorScheme.onSurfaceVariant,
+      ),
     ),
     cardTheme: const CardThemeData(
       shape: _cardShape,
@@ -51,6 +88,12 @@ ThemeData _buildAppTheme(Brightness brightness) {
     ),
     popupMenuTheme: const PopupMenuThemeData(
       shape: _popupMenuShape,
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        selectedBackgroundColor: colorScheme.primaryContainer,
+        selectedForegroundColor: colorScheme.onPrimaryContainer,
+      ),
     ),
   );
 }

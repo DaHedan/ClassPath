@@ -4,6 +4,7 @@ import '../models/schedule.dart';
 import '../widgets/search_select.dart';
 import '../widgets/time_dial_picker.dart';
 import '../widgets/undo_snack_bar.dart';
+import '../theme/app_typography.dart';
 
 /// 楼宇编辑页：设置楼宇名称与节次时间段，支持从其他楼宇复制时间段。
 class BuildingEditPage extends StatefulWidget {
@@ -84,7 +85,7 @@ class _BuildingEditPageState extends State<BuildingEditPage> {
         child: AlertDialog(
           title: const Text('删除所选时间段'),
           content: Text(
-            '确定删除所选的 $count 段时间吗？删除后可在底部提示中点击「撤销」恢复。',
+            '确定删除所选的 $count 段时间吗？删除后仍可撤销。',
           ),
           actions: [
             TextButton(
@@ -93,7 +94,9 @@ class _BuildingEditPageState extends State<BuildingEditPage> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('删除', style: TextStyle(color: Colors.red)),
+              child: Text('删除',
+                    style: TextStyle(
+                        color: Theme.of(ctx).colorScheme.error)),
             ),
           ],
         ),
@@ -244,7 +247,7 @@ class _BuildingEditPageState extends State<BuildingEditPage> {
             children: [
               Text('节次时间段',
                   style: TextStyle(
-                      fontSize: 13,
+                      fontSize: AppTypography.body,
                       fontWeight: FontWeight.w600,
                       color: theme.colorScheme.primary)),
               const Spacer(),
@@ -260,7 +263,7 @@ class _BuildingEditPageState extends State<BuildingEditPage> {
               padding: const EdgeInsets.only(top: 8),
               child: Text('还没有设置时间段，如 1-2节 对应 08:15-09:35。',
                   style: TextStyle(
-                      fontSize: 12, color: theme.colorScheme.outline)),
+                      fontSize: AppTypography.caption, color: theme.colorScheme.outline)),
             ),
           for (final r in _ranges)
             GestureDetector(
@@ -291,8 +294,8 @@ class _BuildingEditPageState extends State<BuildingEditPage> {
                             onPressed: () => _editRange(r),
                           ),
                           IconButton(
-                            icon: const Icon(Icons.delete_outline,
-                                size: 20, color: Colors.red),
+                            icon: Icon(Icons.delete_outline,
+                                size: 20, color: theme.colorScheme.error),
                             onPressed: () =>
                                 setState(() => _ranges.remove(r)),
                           ),
@@ -364,7 +367,7 @@ class _PeriodTimeDialogState extends State<_PeriodTimeDialog> {
   @override
   Widget build(BuildContext context) {
     final errorStyle = TextStyle(
-      fontSize: 12,
+      fontSize: AppTypography.caption,
       color: Theme.of(context).colorScheme.error,
     );
     return AlertDialog(
