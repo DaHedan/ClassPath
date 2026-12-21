@@ -230,7 +230,11 @@ class _BuildingEditPageState extends State<BuildingEditPage> {
             decoration: InputDecoration(
               labelText: '楼宇名称',
               hintText: '如：第一教学楼',
-              border: const OutlineInputBorder(),
+              border: const ShapedInputBorder(
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(4)),
+                ),
+              ),
               errorText: _nameError,
             ),
           ),

@@ -615,7 +615,11 @@ class _CourseFormPageState extends State<CourseFormPage> {
                   },
                   decoration: InputDecoration(
                     labelText: '编号',
-                    border: const OutlineInputBorder(),
+                    border: const ShapedInputBorder(
+  shape: RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(4)),
+  ),
+),
                     errorText: _idError,
                     errorMaxLines: 2,
                   ),
@@ -633,7 +637,11 @@ class _CourseFormPageState extends State<CourseFormPage> {
                   decoration: InputDecoration(
                     labelText: '课程名称 *',
                     hintText: '如：高等数学',
-                    border: const OutlineInputBorder(),
+                    border: const ShapedInputBorder(
+  shape: RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(4)),
+  ),
+),
                     errorText: _nameError,
                   ),
                 ),
@@ -646,7 +654,11 @@ class _CourseFormPageState extends State<CourseFormPage> {
             decoration: const InputDecoration(
               labelText: '教师（选填）',
               hintText: '如：张老师',
-              border: OutlineInputBorder(),
+              border: ShapedInputBorder(
+  shape: RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(4)),
+  ),
+),
             ),
           ),
           const SizedBox(height: 16),
@@ -679,7 +691,11 @@ class _CourseFormPageState extends State<CourseFormPage> {
               initialValue: _buildingIndex,
               decoration: const InputDecoration(
                 labelText: '楼宇',
-                border: OutlineInputBorder(),
+                border: ShapedInputBorder(
+  shape: RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(4)),
+  ),
+),
               ),
               items: [
                 const DropdownMenuItem(value: -1, child: Text('不设置')),
@@ -697,7 +713,11 @@ class _CourseFormPageState extends State<CourseFormPage> {
               decoration: const InputDecoration(
                 labelText: '房号 / 教室（选填）',
                 hintText: '如：A101',
-                border: OutlineInputBorder(),
+                border: ShapedInputBorder(
+  shape: RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(4)),
+  ),
+),
               ),
             ),
           ],
@@ -845,7 +865,11 @@ class _CourseFormPageState extends State<CourseFormPage> {
             controller: _examLocationCtrl,
             decoration: const InputDecoration(
               labelText: '考试地点（选填）',
-              border: OutlineInputBorder(),
+              border: ShapedInputBorder(
+  shape: RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(4)),
+  ),
+),
             ),
           ),
           const SizedBox(height: 12),
@@ -853,7 +877,11 @@ class _CourseFormPageState extends State<CourseFormPage> {
             controller: _examSeatCtrl,
             decoration: const InputDecoration(
               labelText: '座位号（选填）',
-              border: OutlineInputBorder(),
+              border: ShapedInputBorder(
+  shape: RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(4)),
+  ),
+),
             ),
           ),
           if (_examDate != null ||
@@ -883,7 +911,11 @@ class _CourseFormPageState extends State<CourseFormPage> {
             maxLines: 3,
             decoration: const InputDecoration(
               labelText: '备注（选填）',
-              border: OutlineInputBorder(),
+              border: ShapedInputBorder(
+  shape: RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(4)),
+  ),
+),
               alignLabelWithHint: true,
             ),
           ),
@@ -1431,7 +1463,11 @@ class _ClassTimeDialogState extends State<_ClassTimeDialog> {
                   controller: _roomCtrl,
                   decoration: const InputDecoration(
                     labelText: '房号 / 教室（选填）',
-                    border: OutlineInputBorder(),
+                    border: ShapedInputBorder(
+  shape: RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(4)),
+  ),
+),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1466,6 +1502,9 @@ class _ClassTimeDialogState extends State<_ClassTimeDialog> {
                         label: Text(
                           '${r.label}  ${r.start}-${r.end}',
                           style: const TextStyle(fontSize: 12),
+                        ),
+                        shape: const RoundedSuperellipseBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(8)),
                         ),
                         selected: _selectedRanges
                             .contains(_rangeKey(r.startPeriod, r.endPeriod)),
@@ -1723,6 +1762,7 @@ class _WeeksMultiDialogState extends State<_WeeksMultiDialog> {
     final selected = _selected.contains(w);
     final scheme = Theme.of(context).colorScheme;
     final radius = BorderRadius.circular(8);
+    final shape = RoundedSuperellipseBorder(borderRadius: radius);
     final overlay = selected ? scheme.onPrimary : scheme.onSurface;
     void toggle() => setState(() {
           if (selected) {
@@ -1742,14 +1782,16 @@ class _WeeksMultiDialogState extends State<_WeeksMultiDialog> {
         children: [
           AnimatedContainer(
             duration: const Duration(milliseconds: 120),
-            decoration: BoxDecoration(
+            decoration: ShapeDecoration(
               color: selected
                   ? scheme.primary
                   : scheme.surfaceContainerHighest,
-              borderRadius: radius,
-              border: Border.all(
-                color: selected ? scheme.primary : scheme.outlineVariant,
-                width: selected ? 1.5 : 1,
+              shape: RoundedSuperellipseBorder(
+                borderRadius: radius,
+                side: BorderSide(
+                  color: selected ? scheme.primary : scheme.outlineVariant,
+                  width: selected ? 1.5 : 1,
+                ),
               ),
             ),
             alignment: Alignment.center,
@@ -1764,8 +1806,10 @@ class _WeeksMultiDialogState extends State<_WeeksMultiDialog> {
           ),
           Material(
             type: MaterialType.transparency,
+            shape: shape,
+            clipBehavior: Clip.antiAlias,
             child: InkWell(
-              borderRadius: radius,
+              customBorder: shape,
               onTap: toggle,
               hoverColor: overlay.withValues(alpha: 0.08),
               focusColor: overlay.withValues(alpha: 0.20),
@@ -1805,10 +1849,12 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
               Container(
                 height: 52,
                 width: double.infinity,
-                decoration: BoxDecoration(
+                decoration: ShapeDecoration(
                   color: _hsl.toColor(),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.black26),
+                  shape: RoundedSuperellipseBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: const BorderSide(color: Colors.black26),
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1831,6 +1877,7 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                         ? Colors.black
                         : Colors.white;
                     final radius = BorderRadius.circular(8);
+                    final shape = RoundedSuperellipseBorder(borderRadius: radius);
                     void selectColor() => setState(
                         () => _hsl = HSLColor.fromColor(swatch));
                     return Semantics(
@@ -1843,20 +1890,25 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                         fit: StackFit.expand,
                         children: [
                           Container(
-                            decoration: BoxDecoration(
+                            decoration: ShapeDecoration(
                               color: swatch,
-                              borderRadius: radius,
-                              border: Border.all(
-                                color:
-                                    isCurrent ? Colors.black : Colors.black12,
-                                width: isCurrent ? 2 : 1,
+                              shape: RoundedSuperellipseBorder(
+                                borderRadius: radius,
+                                side: BorderSide(
+                                  color: isCurrent
+                                      ? Colors.black
+                                      : Colors.black12,
+                                  width: isCurrent ? 2 : 1,
+                                ),
                               ),
                             ),
                           ),
                           Material(
                             type: MaterialType.transparency,
+                            shape: shape,
+                            clipBehavior: Clip.antiAlias,
                             child: InkWell(
-                              borderRadius: radius,
+                              customBorder: shape,
                               onTap: selectColor,
                               hoverColor: overlay.withValues(alpha: 0.10),
                               focusColor: overlay.withValues(alpha: 0.24),

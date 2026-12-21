@@ -96,7 +96,7 @@ class SettingsPage extends StatelessWidget {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const ClipRRect(
+            const ClipRSuperellipse(
               borderRadius: BorderRadius.all(Radius.circular(12)),
               child: Image(
                 image: AssetImage('assets/ClassPath_1024.png'),

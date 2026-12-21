@@ -376,7 +376,11 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
             decoration: InputDecoration(
               labelText: '课程表名称 *',
               hintText: '如：2026年春季学期',
-              border: const OutlineInputBorder(),
+              border: const ShapedInputBorder(
+  shape: RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(4)),
+  ),
+),
               errorText: _nameError,
             ),
           ),
@@ -816,7 +820,11 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
               decoration: const InputDecoration(
                 labelText: '当天使用原本哪天的课',
                 isDense: true,
-                border: OutlineInputBorder(),
+                border: ShapedInputBorder(
+  shape: RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(4)),
+  ),
+),
                 contentPadding:
                     EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               ),
@@ -1138,8 +1146,10 @@ class _NumberStepperTileState extends State<_NumberStepperTile> {
                     color: theme.colorScheme.outline,
                   ),
                   contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
+                  border: ShapedInputBorder(
+                    shape: RoundedSuperellipseBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                     borderSide: BorderSide.none,
                   ),
                 ),

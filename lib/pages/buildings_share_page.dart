@@ -413,9 +413,11 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
                 Center(
                   child: Container(
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
+                    decoration: ShapeDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
+                      shape: const RoundedSuperellipseBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(12)),
+                      ),
                     ),
                     child: Image.memory(_qrPng!, width: 240, height: 240),
                   ),

@@ -16,6 +16,45 @@ import 'state/app_state.dart';
 /// 已同意过旧版本的手机端用户下次启动会再次要求确认。
 const kAgreementVersion = '2026-08-14';
 
+// 全局统一使用连续曲率圆角（RSuperellipse），
+// 覆盖卡片、对话框、底部面板与弹出菜单的默认圆角。
+const _cardShape = RoundedSuperellipseBorder(
+  borderRadius: BorderRadius.all(Radius.circular(12)),
+);
+const _dialogShape = RoundedSuperellipseBorder(
+  borderRadius: BorderRadius.all(Radius.circular(28)),
+);
+const _bottomSheetShape = RoundedSuperellipseBorder(
+  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+);
+const _popupMenuShape = RoundedSuperellipseBorder(
+  borderRadius: BorderRadius.all(Radius.circular(4)),
+);
+
+ThemeData _buildAppTheme(Brightness brightness) {
+  return ThemeData(
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: const Color(0xFF5B8DEF),
+      brightness: brightness,
+    ),
+    cardTheme: const CardThemeData(
+      shape: _cardShape,
+      clipBehavior: Clip.antiAlias,
+    ),
+    dialogTheme: const DialogThemeData(
+      shape: _dialogShape,
+      clipBehavior: Clip.antiAlias,
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      shape: _bottomSheetShape,
+      clipBehavior: Clip.antiAlias,
+    ),
+    popupMenuTheme: const PopupMenuThemeData(
+      shape: _popupMenuShape,
+    ),
+  );
+}
+
 /// 课途 ClassPath —— 多端课程表软件。
 ///
 /// 数据完全存储在本地（SharedPreferences），不做登录。
@@ -42,15 +81,8 @@ class _ClassPathAppState extends State<ClassPathApp> {
           return MaterialApp(
             title: '课途 ClassPath',
             debugShowCheckedModeBanner: false,
-            theme: ThemeData(
-              colorScheme: ColorScheme.fromSeed(
-                  seedColor: const Color(0xFF5B8DEF)),
-            ),
-            darkTheme: ThemeData(
-              colorScheme: ColorScheme.fromSeed(
-                  seedColor: const Color(0xFF5B8DEF),
-                  brightness: Brightness.dark),
-            ),
+            theme: _buildAppTheme(Brightness.light),
+            darkTheme: _buildAppTheme(Brightness.dark),
             themeMode: app.settings.themeMode,
             locale: const Locale('zh', 'CN'),
             supportedLocales: const [Locale('zh', 'CN')],

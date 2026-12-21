@@ -968,11 +968,15 @@ class _TimetableGridState extends State<TimetableGrid>
                   Container(
                     width: labelW,
                     height: _focusHeaderH,
-                    decoration: BoxDecoration(
+                    decoration: ShapeDecoration(
                       color: theme.colorScheme.surfaceContainerLowest,
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(16 * _scale),
+                      shape: RoundedSuperellipseBorder(
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(16 * _scale),
+                        ),
                       ),
+                    ),
+                    foregroundDecoration: BoxDecoration(
                       border: Border(
                         bottom: BorderSide(
                           color: theme.dividerColor.withValues(alpha: 0.4),
@@ -1200,13 +1204,15 @@ class _TimetableGridState extends State<TimetableGrid>
                 // 半透明底
                 Positioned.fill(
                   child: Container(
-                    decoration: BoxDecoration(
+                    decoration: ShapeDecoration(
                       color: theme.colorScheme.surfaceContainerLowest
                           .withValues(alpha: 0.7),
-                      borderRadius: BorderRadius.circular(16 * _scale),
-                      border: Border.all(
-                        color: theme.colorScheme.outlineVariant,
-                        width: 1,
+                      shape: RoundedSuperellipseBorder(
+                        borderRadius: BorderRadius.circular(16 * _scale),
+                        side: BorderSide(
+                          color: theme.colorScheme.outlineVariant,
+                          width: 1,
+                        ),
                       ),
                     ),
                   ),
@@ -1276,19 +1282,22 @@ class _TimetableGridState extends State<TimetableGrid>
       bottom: Radius.circular(16 * _scale),
     );
     return Container(
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: theme.colorScheme.surfaceContainerLowest,
         // 顶部与固定标题行衔接，只保留下方圆角。
-        borderRadius: radius,
-        boxShadow: _dayCardShadows(theme, isToday),
+        shape: RoundedSuperellipseBorder(borderRadius: radius),
+        shadows: _dayCardShadows(theme, isToday),
       ),
       // 暗色主题里深色阴影在近黑背景上几乎看不见，改为叠加细描边区分卡片。
       foregroundDecoration: theme.brightness == Brightness.dark
-          ? BoxDecoration(
-              borderRadius: radius,
-              border: Border.all(
-                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-                width: 1,
+          ? ShapeDecoration(
+              shape: RoundedSuperellipseBorder(
+                borderRadius: radius,
+                side: BorderSide(
+                  color:
+                      theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                  width: 1,
+                ),
               ),
             )
           : null,
@@ -1349,12 +1358,18 @@ class _TimetableGridState extends State<TimetableGrid>
   ) {
     final primary = theme.colorScheme.primary;
     return Container(
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         // 脱离卡片后需要自带上背景；今天用主色浅底突出。
         color: isToday
             ? theme.colorScheme.primaryContainer.withValues(alpha: 0.45)
             : theme.colorScheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16 * _scale)),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(16 * _scale),
+          ),
+        ),
+      ),
+      foregroundDecoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.4)),
         ),
@@ -1365,9 +1380,11 @@ class _TimetableGridState extends State<TimetableGrid>
           if (isToday) ...[
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-              decoration: BoxDecoration(
+              decoration: ShapeDecoration(
                 color: primary,
-                borderRadius: BorderRadius.circular(8),
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
               child: const Text(
                 '今天',
@@ -1600,11 +1617,13 @@ class _TimetableGridState extends State<TimetableGrid>
     return Container(
       margin: const EdgeInsets.only(left: 3),
       padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 0.5),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: isRest
             ? theme.colorScheme.errorContainer
             : theme.colorScheme.tertiaryContainer,
-        borderRadius: BorderRadius.circular(4),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(4),
+        ),
       ),
       child: Text(
         isRest ? '休' : '班',
@@ -1864,6 +1883,7 @@ class _TapSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final overlay = Theme.of(context).colorScheme.primary;
+    final shape = RoundedSuperellipseBorder(borderRadius: borderRadius);
     final surface = Stack(
       fit: StackFit.passthrough,
       children: [
@@ -1871,8 +1891,10 @@ class _TapSurface extends StatelessWidget {
         Positioned.fill(
           child: Material(
             type: MaterialType.transparency,
+            shape: shape,
+            clipBehavior: Clip.antiAlias,
             child: InkWell(
-              borderRadius: borderRadius,
+              customBorder: shape,
               onTap: onTap,
               hoverColor: overlay.withValues(alpha: 0.06),
               focusColor: overlay.withValues(alpha: 0.16),

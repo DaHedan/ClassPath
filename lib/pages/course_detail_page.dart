@@ -118,9 +118,11 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
           // 头部：颜色 + 名称 + 编号 + 教师
           Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
+            decoration: ShapeDecoration(
               color: Color(c.colorValue),
-              borderRadius: BorderRadius.circular(12),
+              shape: RoundedSuperellipseBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             child: Row(
               children: [
@@ -208,9 +210,11 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
+        shape: const RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.all(Radius.circular(12)),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

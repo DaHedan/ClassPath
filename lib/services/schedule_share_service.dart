@@ -656,8 +656,8 @@ class ScheduleShareService {
     final canvas = Canvas(recorder);
     canvas.scale(scale);
     canvas.drawRect(Rect.fromLTWH(0, 0, w, h), Paint()..color = Colors.white);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
+    canvas.drawRSuperellipse(
+      ui.RSuperellipse.fromRectAndRadius(
         Rect.fromLTWH(0, 0, w, h),
         const Radius.circular(16),
       ),

@@ -96,10 +96,12 @@ class _QrScanPageState extends State<QrScanPage> {
             child: Container(
               width: 240,
               height: 240,
-              decoration: BoxDecoration(
-                border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.9), width: 2),
-                borderRadius: BorderRadius.circular(12),
+              decoration: ShapeDecoration(
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.9), width: 2),
+                ),
               ),
             ),
           ),

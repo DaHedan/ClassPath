@@ -22,7 +22,7 @@ void showUndoSnackBar(
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         padding: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
+        shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(color: scheme.outlineVariant),
         ),

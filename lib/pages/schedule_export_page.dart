@@ -341,9 +341,11 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
                     Center(
                       child: Container(
                         padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
+                        decoration: ShapeDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
+                          shape: const RoundedSuperellipseBorder(
+                            borderRadius: BorderRadius.all(Radius.circular(12)),
+                          ),
                         ),
                         child: _displayQrPng == null
                             ? const SizedBox(
@@ -547,6 +549,10 @@ class _ShareOptionsDialogState extends State<_ShareOptionsDialog> {
                                 label: Text(c.name),
                                 labelStyle: const TextStyle(fontSize: 12),
                                 visualDensity: VisualDensity.compact,
+                                shape: const RoundedSuperellipseBorder(
+                                  borderRadius:
+                                      BorderRadius.all(Radius.circular(8)),
+                                ),
                                 onDeleted: () => _removeExcluded(c.uid),
                               ),
                           ],

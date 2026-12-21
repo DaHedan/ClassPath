@@ -53,7 +53,12 @@ class _WeekPickerDialog extends StatelessWidget {
             final isToday = week == todayWeek;
             final isSelected = week == selectedWeek;
             final scheme = Theme.of(context).colorScheme;
-            final radius = BorderRadius.circular(10);
+            final shape = RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: isToday && !isSelected
+                  ? BorderSide(color: scheme.primary, width: 1.4)
+                  : BorderSide.none,
+            );
             final overlay = isSelected ? scheme.onPrimary : scheme.onSurface;
             void selectWeek() => Navigator.pop(context, week);
             return Semantics(
@@ -66,16 +71,13 @@ class _WeekPickerDialog extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   Container(
-                    decoration: BoxDecoration(
+                    decoration: ShapeDecoration(
                       // 被选中的周用主色实心高亮；其余格子保持默认底色。
                       color: isSelected
                           ? scheme.primary
                           : scheme.surfaceContainerHighest,
-                      borderRadius: radius,
                       // 本周在未被选中时保留主色描边。
-                      border: isToday && !isSelected
-                          ? Border.all(color: scheme.primary, width: 1.4)
-                          : null,
+                      shape: shape,
                     ),
                     alignment: Alignment.center,
                     child: Text(
@@ -91,8 +93,10 @@ class _WeekPickerDialog extends StatelessWidget {
                   ),
                   Material(
                     type: MaterialType.transparency,
+                    shape: shape,
+                    clipBehavior: Clip.antiAlias,
                     child: InkWell(
-                      borderRadius: radius,
+                      customBorder: shape,
                       onTap: selectWeek,
                       hoverColor: overlay.withValues(alpha: 0.08),
                       focusColor: overlay.withValues(alpha: 0.20),

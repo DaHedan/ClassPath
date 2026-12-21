@@ -377,7 +377,9 @@ class _HomePageState extends State<HomePage> {
   Widget _buildTitle(Schedule schedule) {
     return InkWell(
       onTap: _switchSchedule,
-      borderRadius: BorderRadius.circular(6),
+      customBorder: const RoundedSuperellipseBorder(
+        borderRadius: BorderRadius.all(Radius.circular(6)),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -414,7 +416,9 @@ class _HomePageState extends State<HomePage> {
             Expanded(
               child: InkWell(
                 onTap: _switchWeek,
-                borderRadius: BorderRadius.circular(8),
+                customBorder: const RoundedSuperellipseBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(8)),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -481,6 +485,8 @@ class _ModeToggleState extends State<_ModeToggle> {
   };
   static const Duration _duration = Duration(milliseconds: 200);
   static const BorderRadius _radius = BorderRadius.all(Radius.circular(14));
+  static const RoundedSuperellipseBorder _shape =
+      RoundedSuperellipseBorder(borderRadius: _radius);
 
   final GlobalKey _stackKey = GlobalKey();
   final Map<TimetableMode, GlobalKey> _segmentKeys = {
@@ -520,9 +526,11 @@ class _ModeToggleState extends State<_ModeToggle> {
     final scheme = Theme.of(context).colorScheme;
     final indicator = _indicator;
     return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: scheme.outline),
+      decoration: ShapeDecoration(
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: scheme.outline),
+        ),
       ),
       // 选中块内缩一圈，不贴外框，避免和外框拼出被切断的直角。
       child: Padding(
@@ -539,9 +547,9 @@ class _ModeToggleState extends State<_ModeToggle> {
                 width: indicator.width,
                 height: indicator.height,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
+                  decoration: ShapeDecoration(
                     color: scheme.secondaryContainer,
-                    borderRadius: _radius,
+                    shape: _shape,
                   ),
                 ),
               ),
@@ -575,21 +583,23 @@ class _ModeToggleState extends State<_ModeToggle> {
       excludeSemantics: true,
       child: Material(
         type: MaterialType.transparency,
+        shape: _shape,
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: _segmentKeys[mode],
           onTap: () => widget.onChanged(mode),
-          borderRadius: _radius,
+          customBorder: _shape,
           hoverColor: overlay.withValues(alpha: 0.08),
           focusColor: overlay.withValues(alpha: 0.20),
           highlightColor: overlay.withValues(alpha: 0.12),
           splashColor: overlay.withValues(alpha: 0.20),
           child: DecoratedBox(
             // 尚未测量出选中块位置时先由本段自己填色，避免首帧没有高亮。
-            decoration: BoxDecoration(
+            decoration: ShapeDecoration(
               color: !measured && selected
                   ? scheme.secondaryContainer
                   : Colors.transparent,
-              borderRadius: _radius,
+              shape: _shape,
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -662,7 +672,9 @@ class _ExamSectionState extends State<_ExamSection> {
             type: MaterialType.transparency,
             child: InkWell(
               onTap: () => setState(() => _expanded = !_expanded),
-              borderRadius: BorderRadius.circular(8),
+              customBorder: const RoundedSuperellipseBorder(
+                borderRadius: BorderRadius.all(Radius.circular(8)),
+              ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Row(
@@ -740,14 +752,17 @@ class _ExamSectionState extends State<_ExamSection> {
   /// 收起状态下的科目气泡：课程色浅底 + 色点 + 名称，点击查看考试信息。
   Widget _examChip(ThemeData theme, Course c) {
     final color = Color(c.colorValue);
+    const shape = RoundedSuperellipseBorder(
+      borderRadius: BorderRadius.all(Radius.circular(10)),
+    );
     return Padding(
       padding: const EdgeInsets.only(right: 6),
       child: Material(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(10),
+        shape: shape,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(10),
+          customBorder: shape,
           onTap: () => _showExamInfo(c),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -781,7 +796,9 @@ class _ExamSectionState extends State<_ExamSection> {
     return Card(
       margin: const EdgeInsets.only(bottom: 6),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        customBorder: const RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.all(Radius.circular(12)),
+        ),
         onTap: () => _showExamInfo(c),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

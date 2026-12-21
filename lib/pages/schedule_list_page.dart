@@ -804,7 +804,9 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
           (_selecting || _deleting) ? null : () => _enterSelecting(c),
       onSecondaryTap:
           (_selecting || _deleting) ? null : () => _enterSelecting(c),
-      borderRadius: BorderRadius.circular(6),
+      customBorder: const RoundedSuperellipseBorder(
+        borderRadius: BorderRadius.all(Radius.circular(6)),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),
         child: Row(

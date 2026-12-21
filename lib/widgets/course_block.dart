@@ -86,19 +86,23 @@ class CourseBlock extends StatelessWidget {
       if (l.isNotEmpty) infoLines.add(l);
     }
 
+    final shape = RoundedSuperellipseBorder(
+      borderRadius: BorderRadius.circular(6 * scale),
+    );
+
     return Container(
         margin: EdgeInsets.all(1.5 * scale),
         // 有厚度的平板：先铺一层比正面深的底色作「厚度」，
         // 正面纯色块向上收一点，露出底部一圈深色厚边。
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: Color.lerp(color, Colors.black, 0.28)!,
-          borderRadius: BorderRadius.circular(6 * scale),
+          shape: shape,
         ),
         child: Container(
           margin: EdgeInsets.only(bottom: 3 * scale),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: color,
-            borderRadius: BorderRadius.circular(6 * scale),
+            shape: shape,
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(
@@ -108,8 +112,8 @@ class CourseBlock extends StatelessWidget {
               // 内部光泽：顶部受光，向下平滑淡出，形成柔和反光。
               Positioned.fill(
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(6 * scale),
+                  decoration: ShapeDecoration(
+                    shape: shape,
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
@@ -218,8 +222,10 @@ class CourseBlock extends StatelessWidget {
               Positioned.fill(
                 child: Material(
                   type: MaterialType.transparency,
+                  shape: shape,
+                  clipBehavior: Clip.antiAlias,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(6 * scale),
+                    customBorder: shape,
                     onTap: onTap,
                     hoverColor: overlayColor.withValues(alpha: 0.10),
                     focusColor: overlayColor.withValues(alpha: 0.22),
