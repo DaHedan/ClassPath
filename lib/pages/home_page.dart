@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:provider/provider.dart';
 
 import '../models/app_settings.dart';
@@ -477,7 +478,8 @@ class _ModeToggle extends StatefulWidget {
   State<_ModeToggle> createState() => _ModeToggleState();
 }
 
-class _ModeToggleState extends State<_ModeToggle> {
+class _ModeToggleState extends State<_ModeToggle>
+    with SingleTickerProviderStateMixin {
   static const Map<TimetableMode, String> _labels = {
     TimetableMode.day: '单日',
     TimetableMode.week: '单周',
@@ -488,17 +490,26 @@ class _ModeToggleState extends State<_ModeToggle> {
   static const RoundedSuperellipseBorder _shape =
       RoundedSuperellipseBorder(borderRadius: _radius);
 
+  /// 点击型切换块用临界阻尼弹簧：带一点惯性、不来回晃，阻尼比 1.0。
+  static final SpringDescription _indicatorSpring =
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 500, ratio: 1.0);
+
   final GlobalKey _stackKey = GlobalKey();
   final Map<TimetableMode, GlobalKey> _segmentKeys = {
     for (final mode in _labels.keys) mode: GlobalKey(),
   };
 
-  /// 选中块相对切换条的位置；首次布局完成前为空。
+  /// 选中块相对切换条的目标位置；首次布局完成前为空。
   Rect? _indicator;
+  late final AnimationController _indicatorController;
+  Rect _fromRect = Rect.zero;
+  Rect _toRect = Rect.zero;
 
   @override
   void initState() {
     super.initState();
+    _indicatorController =
+        AnimationController.unbounded(vsync: this, value: 1.0);
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncIndicator());
   }
 
@@ -506,6 +517,16 @@ class _ModeToggleState extends State<_ModeToggle> {
   void didUpdateWidget(covariant _ModeToggle oldWidget) {
     super.didUpdateWidget(oldWidget);
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncIndicator());
+  }
+
+  @override
+  void dispose() {
+    _indicatorController.dispose();
+    super.dispose();
+  }
+
+  Rect _indicatorAt(double t) {
+    return Rect.lerp(_fromRect, _toRect, t.clamp(0.0, 1.0))!;
   }
 
   void _syncIndicator() {
@@ -518,7 +539,23 @@ class _ModeToggleState extends State<_ModeToggle> {
     final rect = (segment.localToGlobal(Offset.zero, ancestor: stack)) &
         segment.size;
     if (_indicator == rect) return;
-    setState(() => _indicator = rect);
+    final hadIndicator = _indicator != null;
+    final current = hadIndicator
+        ? _indicatorAt(_indicatorController.value)
+        : rect;
+    setState(() {
+      _fromRect = current;
+      _toRect = rect;
+      _indicator = rect;
+    });
+    if (hadIndicator) {
+      _indicatorController.value = 0.0;
+      _indicatorController.animateWith(
+        SpringSimulation(_indicatorSpring, 0.0, 1.0, 0.0),
+      );
+    } else {
+      _indicatorController.value = 1.0;
+    }
   }
 
   @override
@@ -539,13 +576,18 @@ class _ModeToggleState extends State<_ModeToggle> {
           key: _stackKey,
           children: [
             if (indicator != null)
-              AnimatedPositioned(
-                duration: _duration,
-                curve: Curves.easeOutCubic,
-                left: indicator.left,
-                top: indicator.top,
-                width: indicator.width,
-                height: indicator.height,
+              AnimatedBuilder(
+                animation: _indicatorController,
+                builder: (context, child) {
+                  final rect = _indicatorAt(_indicatorController.value);
+                  return Positioned(
+                    left: rect.left,
+                    top: rect.top,
+                    width: rect.width,
+                    height: rect.height,
+                    child: child!,
+                  );
+                },
                 child: DecoratedBox(
                   decoration: ShapeDecoration(
                     color: scheme.secondaryContainer,
