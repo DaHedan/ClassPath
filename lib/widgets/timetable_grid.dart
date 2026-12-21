@@ -15,16 +15,15 @@ import 'course_block.dart';
 /// 课程表网格的横向滚动控制：用于把某一天的列滚动到屏幕中央。
 class TimetableGridController {
   final ScrollController hScroll = ScrollController();
-  double labelW = 0;
 
   /// 7 个星期的列宽（网格模式下含并排课的列更宽）。
   List<double> dayWidths = const [];
 
-  /// 把某一天的列滚动到屏幕中央。滚动视图未就绪时返回 false。
+  /// 把某一天的列滚动到日期列区中央。滚动视图未就绪时返回 false。
   bool scrollToDay(int day, {bool animate = true}) {
     if (!hScroll.hasClients || dayWidths.length != 7) return false;
     final viewport = hScroll.position.viewportDimension;
-    var x = labelW;
+    var x = 0.0;
     for (var d = 1; d < day; d++) {
       x += dayWidths[d - 1];
     }
@@ -125,10 +124,9 @@ class _TimetableGridState extends State<TimetableGrid>
   double _pageValue = DateTime.now().weekday - 1;
 
   /// 翻页动画：把 _pageValue 从 _pageFrom 平滑过渡到 _pageAnimTarget。
-  late final AnimationController _pageAnim = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 260),
-  )..addListener(_onPageAnimTick);
+  /// 在 initState 里初始化而不是懒加载：否则从未翻过页时，dispose()
+  /// 里才首次访问并创建 Ticker，会在已停用节点上查 TickerMode 报错。
+  late final AnimationController _pageAnim;
   double _pageFrom = 0;
   double _pageAnimTarget = 0;
 
@@ -138,6 +136,17 @@ class _TimetableGridState extends State<TimetableGrid>
   /// 单日模式聚焦视图共用的纵向滚动控制器：上下滑动时 7 张卡片一起动，
   /// 左右翻页时纵向位置保持一致、不会突然跳变。
   final ScrollController _dayVScroll = ScrollController();
+
+  /// 网格模式（单周 / 本学期）的纵向滚动控制器：日期列区上下滚动。
+  final ScrollController _gridVScroll = ScrollController();
+
+  /// 网格模式固定表头行 / 固定节次列的滚动控制器：
+  /// 表头随日期列横向联动，节次列随日期列区纵向联动。
+  final ScrollController _headerHScroll = ScrollController();
+  final ScrollController _labelVScroll = ScrollController();
+
+  /// 联动滚动时防止两个滚动控制器互相回调。
+  bool _syncingGridScroll = false;
 
   /// 当天卡片是否已按当前时间定位过纵向位置（切换课程表/周次/进入聚焦视图后重置）。
   bool _focusPositionsApplied = false;
@@ -170,12 +179,68 @@ class _TimetableGridState extends State<TimetableGrid>
   @override
   void initState() {
     super.initState();
+    _pageAnim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    )..addListener(_onPageAnimTick);
+    _attachScrollSync();
     _centerTodayAfterFrame();
+  }
+
+  /// 挂接网格模式的滚动联动：表头横向、左侧节次列纵向跟随日期列区。
+  void _attachScrollSync() {
+    widget.controller.hScroll.addListener(_syncHeaderFromBody);
+    _headerHScroll.addListener(_syncBodyFromHeader);
+    _gridVScroll.addListener(_syncLabelFromBody);
+    _labelVScroll.addListener(_syncBodyFromLabel);
+  }
+
+  void _detachScrollSync() {
+    widget.controller.hScroll.removeListener(_syncHeaderFromBody);
+    _headerHScroll.removeListener(_syncBodyFromHeader);
+    _gridVScroll.removeListener(_syncLabelFromBody);
+    _labelVScroll.removeListener(_syncBodyFromLabel);
+  }
+
+  void _syncHeaderFromBody() {
+    final body = widget.controller.hScroll;
+    if (!body.hasClients || !_headerHScroll.hasClients) return;
+    _syncScrollTo(_headerHScroll, body.offset);
+  }
+
+  void _syncBodyFromHeader() {
+    final body = widget.controller.hScroll;
+    if (!body.hasClients || !_headerHScroll.hasClients) return;
+    _syncScrollTo(body, _headerHScroll.offset);
+  }
+
+  void _syncLabelFromBody() {
+    if (!_gridVScroll.hasClients || !_labelVScroll.hasClients) return;
+    _syncScrollTo(_labelVScroll, _gridVScroll.offset);
+  }
+
+  void _syncBodyFromLabel() {
+    if (!_gridVScroll.hasClients || !_labelVScroll.hasClients) return;
+    _syncScrollTo(_gridVScroll, _labelVScroll.offset);
+  }
+
+  /// 把 [target] 滚到 [offset]（夹到自身可滚动范围，微差忽略避免来回触发）。
+  void _syncScrollTo(ScrollController target, double offset) {
+    if (_syncingGridScroll || !target.hasClients) return;
+    final clamped = offset.clamp(0.0, target.position.maxScrollExtent);
+    if ((target.offset - clamped).abs() < 0.01) return;
+    _syncingGridScroll = true;
+    target.jumpTo(clamped);
+    _syncingGridScroll = false;
   }
 
   @override
   void didUpdateWidget(TimetableGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.hScroll.removeListener(_syncHeaderFromBody);
+      widget.controller.hScroll.addListener(_syncHeaderFromBody);
+    }
     // 切换课程表、切换显示模式或切换周次后，都重新把视图定位到当天。
     // 注意：不要按“所选周课程最集中的列”定位——课程集中在周一时居中偏移为负，
     // 被 clamp 到 0 会导致视图贴左（用户反馈的“跑左边”问题）。
@@ -214,7 +279,6 @@ class _TimetableGridState extends State<TimetableGrid>
         setState(() => _pageValue = today.toDouble());
       }
     } else {
-      widget.controller.labelW = _labelW;
       widget.controller.dayWidths = _dayWidths;
       widget.controller.scrollToDay(DateTime.now().weekday, animate: false);
     }
@@ -233,8 +297,8 @@ class _TimetableGridState extends State<TimetableGrid>
     final next = v.clamp(_minScale, _maxScale);
     if (next == _scale) return;
     final ctrl = widget.controller;
-    // 记录缩放前视口中央在内容中的相对位置。
-    final oldTotal = _labelW + _dayWidths.fold(0.0, (a, b) => a + b);
+    // 记录缩放前视口中央在日期列内容中的相对位置（横向滚动只包含日期列）。
+    final oldTotal = _dayWidths.fold(0.0, (a, b) => a + b);
     double? centerFrac;
     if (ctrl.hScroll.hasClients) {
       final viewport = ctrl.hScroll.position.viewportDimension;
@@ -247,7 +311,7 @@ class _TimetableGridState extends State<TimetableGrid>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !ctrl.hScroll.hasClients) return;
         final viewport = ctrl.hScroll.position.viewportDimension;
-        final newTotal = _labelW + _dayWidths.fold(0.0, (a, b) => a + b);
+        final newTotal = _dayWidths.fold(0.0, (a, b) => a + b);
         final newCenter = newTotal * frac;
         ctrl.hScroll.jumpTo(
           (newCenter - viewport / 2).clamp(
@@ -340,8 +404,12 @@ class _TimetableGridState extends State<TimetableGrid>
 
   @override
   void dispose() {
+    _detachScrollSync();
     _pageAnim.dispose();
     _dayVScroll.dispose();
+    _gridVScroll.dispose();
+    _headerHScroll.dispose();
+    _labelVScroll.dispose();
     super.dispose();
   }
 
@@ -409,9 +477,7 @@ class _TimetableGridState extends State<TimetableGrid>
     // 计算各列宽度（网格模式下含并排课的列加宽），供布局与滚动居中使用。
     _dayWidths = _dayWidthsOf(cellMap);
     // 同步到控制器，保证缩放后“跳转到某一天”仍用最新尺寸定位。
-    widget.controller.labelW = _labelW;
     widget.controller.dayWidths = _dayWidths;
-    final totalW = _labelW + _dayWidths.fold(0.0, (a, b) => a + b);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -429,46 +495,98 @@ class _TimetableGridState extends State<TimetableGrid>
           onPointerCancel: _onTouchPointerCancel,
           child: widget.mode == TimetableMode.day
               ? _buildFocusView(theme, headerWeek, cellMap)
-              : _buildGridView(theme, headerWeek, cellMap, totalW),
+              : _buildGridView(theme, headerWeek, cellMap),
         );
       },
     );
   }
 
-  /// 网格模式（单周 / 本学期）的整张网格：左侧节次列 + 7 天列，
-  /// 外层横向滚动、内层纵向滚动。单周模式只显示所选周，本学期模式显示全部。
-  /// 两者共用同一套布局，区别仅在 [build] 中计算出的 cellMap 与表头周次。
+  /// 网格模式（单周 / 本学期）的整张网格：左侧节次列 + 7 天列。
+  /// 单周模式只显示所选周，本学期模式显示全部，区别仅在 [build] 中计算出的
+  /// cellMap 与表头周次。
+  ///
+  /// 与单日模式一样把节次列和日期行固定在屏幕上：
+  /// - 顶部日期行固定在顶部，不随课程内容纵向滚走，只随日期列左右同步滚动；
+  /// - 左侧节次列固定在左侧，不随课程内容横向滚走，只随日期列区上下同步滚动。
   Widget _buildGridView(
     ThemeData theme,
     int headerWeek,
     Map<String, List<_CellEntry>> cellMap,
-    double totalW,
   ) {
-    return SingleChildScrollView(
-      controller: widget.controller.hScroll,
-      scrollDirection: Axis.horizontal,
-      physics: const _ZoomWheelPhysics(),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.vertical,
-        physics: const _ZoomWheelPhysics(),
-        child: SizedBox(
-          width: totalW,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+    return Column(
+      children: [
+        // 固定表头行：不参与纵向滚动；日期格用独立横向滚动与下方日期列同步。
+        Row(
+          children: [
+            SizedBox(
+              width: _labelW,
+              height: _headerH,
+              child: Center(
+                child: Text(
+                  '节次',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: theme.colorScheme.outline,
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: ClipRect(
+                child: SingleChildScrollView(
+                  controller: _headerHScroll,
+                  scrollDirection: Axis.horizontal,
+                  physics: const _ZoomWheelPhysics(),
+                  child: Row(
+                    children: [
+                      for (var w = 1; w <= 7; w++)
+                        SizedBox(
+                          width: _dayWidths[w - 1],
+                          height: _headerH,
+                          child: _buildHeaderCell(w, headerWeek, theme),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildHeaderRow(headerWeek, theme),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildLabelColumn(theme),
-                  for (var w = 1; w <= 7; w++)
-                    _buildDayColumn(w, cellMap, theme),
-                ],
+              // 固定节次列：不参与横向滚动，纵向位置与右侧日期列区同步。
+              SizedBox(
+                width: _labelW,
+                child: SingleChildScrollView(
+                  controller: _labelVScroll,
+                  physics: const _ZoomWheelPhysics(),
+                  child: _buildLabelColumn(theme),
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: widget.controller.hScroll,
+                  scrollDirection: Axis.horizontal,
+                  physics: const _ZoomWheelPhysics(),
+                  child: SingleChildScrollView(
+                    controller: _gridVScroll,
+                    physics: const _ZoomWheelPhysics(),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var w = 1; w <= 7; w++)
+                          _buildDayColumn(w, cellMap, theme),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
         ),
-      ),
+      ],
     );
   }
 
@@ -493,6 +611,10 @@ class _TimetableGridState extends State<TimetableGrid>
         _cardSpacing = effW * 0.74;
         final cardW = effW * 0.88;
         final contentH = _focusContentHeight();
+        // 卡片区的纵向视口高度（标题行在滚动区之外）。首帧布局前滚动
+        // 位置还没测出 viewportDimension，这里直接用布局约束算，避免
+        // 边界占位卡读取未初始化的 viewportDimension 触发空指针异常。
+        final viewportH = math.max(constraints.maxHeight - _focusHeaderH, 0.0);
         final page = _pageValue;
         final cards = <(double, Widget)>[];
         final headers = <(double, Widget)>[];
@@ -520,7 +642,7 @@ class _TimetableGridState extends State<TimetableGrid>
           final t = d.abs().clamp(0.0, 1.0);
           cards.add((
             d.abs(),
-            _buildWeekEdgeCard(e.value, d, t, areaW, cardW, theme),
+            _buildWeekEdgeCard(e.value, d, t, areaW, cardW, viewportH, theme),
           ));
         }
         // 距离中心越远越先画，最后画的「当天」盖在邻天之上形成遮挡。
@@ -742,6 +864,7 @@ class _TimetableGridState extends State<TimetableGrid>
     double t,
     double vw,
     double cardW,
+    double viewportH,
     ThemeData theme,
   ) {
     final dx = d * _cardSpacing;
@@ -788,9 +911,6 @@ class _TimetableGridState extends State<TimetableGrid>
                   builder: (_, __) {
                     final scroll = _dayVScroll.hasClients
                         ? _dayVScroll.offset
-                        : 0.0;
-                    final viewportH = _dayVScroll.hasClients
-                        ? _dayVScroll.position.viewportDimension
                         : 0.0;
                     final centerY = scroll + viewportH / 2 - _focusHeaderH / 2;
                     return Positioned(
@@ -1097,54 +1217,34 @@ class _TimetableGridState extends State<TimetableGrid>
     return periods.last;
   }
 
-  Widget _buildHeaderRow(int headerWeek, ThemeData theme) {
-    return Row(
-      // 不要使用 stretch：该行位于纵向滚动视图（无界高度）内，
-      // stretch 会把子项高度强制为无穷大并导致布局异常。
+  /// 固定表头行里的单个日期标题格：星期 + 日期（单周模式附调休徽标）。
+  Widget _buildHeaderCell(int w, int headerWeek, ThemeData theme) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        SizedBox(
-          width: _labelW,
-          height: _headerH,
-          child: Center(
-            child: Text(
-              '节次',
-              style: TextStyle(fontSize: 11, color: theme.colorScheme.outline),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              ScheduleMath.weekdayName(w),
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
             ),
+            if (widget.mode != TimetableMode.semester)
+              _holidayBadge(theme, headerWeek, w),
+          ],
+        ),
+        Text(
+          ScheduleMath.formatMd(
+            ScheduleMath.dateOf(headerWeek, w, widget.schedule),
+          ),
+          style: TextStyle(
+            fontSize: 9,
+            color: theme.colorScheme.outline,
           ),
         ),
-        for (var w = 1; w <= 7; w++)
-          SizedBox(
-            width: _dayWidths[w - 1],
-            height: _headerH,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      ScheduleMath.weekdayName(w),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    if (widget.mode != TimetableMode.semester)
-                      _holidayBadge(theme, headerWeek, w),
-                  ],
-                ),
-                Text(
-                  ScheduleMath.formatMd(
-                    ScheduleMath.dateOf(headerWeek, w, widget.schedule),
-                  ),
-                  style: TextStyle(
-                    fontSize: 9,
-                    color: theme.colorScheme.outline,
-                  ),
-                ),
-              ],
-            ),
-          ),
       ],
     );
   }
