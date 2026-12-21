@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../models/app_settings.dart';
@@ -124,12 +125,20 @@ class _TimetableGridState extends State<TimetableGrid>
   /// 「当天遮挡邻天」的图层叠放顺序（中心最后画、盖在最上层）。
   double _pageValue = DateTime.now().weekday - 1;
 
-  /// 翻页动画：把 _pageValue 从 _pageFrom 平滑过渡到 _pageAnimTarget。
+  /// 翻页动画：以弹簧物理把 _pageValue 从 _pageFrom 滑到 _pageAnimTarget，
+  /// 初速度来自松手时的拖动速度（单位：页/秒）。
   /// 在 initState 里初始化而不是懒加载：否则从未翻过页时，dispose()
   /// 里才首次访问并创建 Ticker，会在已停用节点上查 TickerMode 报错。
   late final AnimationController _pageAnim;
   double _pageFrom = 0;
   double _pageAnimTarget = 0;
+  int _pageAnimToken = 0;
+
+  /// 翻页弹簧：阻尼比 1.0，松手后不来回晃动，稳稳停在目标页。
+  static final SpringDescription _pageSnapSpring =
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 500, ratio: 1.0);
+  static const Tolerance _pageSnapTolerance =
+      Tolerance(distance: 0.001, velocity: 0.05);
 
   /// 相邻卡片中心的间距（由布局阶段确定，拖动回调复用）。
   double _cardSpacing = 300;
@@ -156,12 +165,22 @@ class _TimetableGridState extends State<TimetableGrid>
   /// 左右滑动）切换周次时，视图应停在当前页/位置而不是跳回「今天」。
   bool _suppressAutoCenterOnce = false;
 
-  /// 单周模式横滑换周的过渡动画：旧周滑出后再把新周滑入。
+  /// 换周过渡动画（单周横滑换周 / 单日边界切周）：控制器值表示
+  /// 当前内容的水平位移（像素），用弹簧物理驱动，旧周滑出后再把新周滑入。
   late final AnimationController _weekTransitionAnim;
+  static final SpringDescription _weekTransitionSpring =
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 500, ratio: 1.0);
+  static const Tolerance _weekTransitionTolerance =
+      Tolerance(distance: 0.25, velocity: 4);
   double _weekTransitionDir = 0; // +1: 上一周（向右），-1: 下一周（向左）
   int _weekTransitionStage = 0; // 0 空闲，1 旧周滑出，2 新周滑入
   int? _pendingWeek;
+  double? _pendingLandPage; // 单日边界切周后要落到的页（0..6）
   bool _weekSwitching = false;
+  double _weekSlideDistance = 120; // 换周时滑出/滑入的最大位移
+  double _weekTransitionDistance = 120; // 本次换周开始时冻结的位移
+  double _weekTransitionVelocity = 0; // 松手速度（像素/秒，沿方向为正）
+  int _weekTransitionToken = 0;
 
   /// 单周模式左右滑动换周：外层 Listener 的原始指针跟踪状态。
   /// 宽屏没有横向滚动余量时任意左右拖都能识别；窄屏要等日期列滚到
@@ -181,6 +200,8 @@ class _TimetableGridState extends State<TimetableGrid>
   bool _weekPanEnabled = false;
   double _weekPanOverscroll = 0;
   int _weekPanDir = 0;
+  Duration _weekPanLastTime = Duration.zero;
+  double _weekPanVelocityX = 0;
 
   double get _labelW => baseLabelW * _scale;
   double get _colW => baseColW * _scale;
@@ -210,14 +231,10 @@ class _TimetableGridState extends State<TimetableGrid>
   @override
   void initState() {
     super.initState();
-    _pageAnim = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 260),
-    )..addListener(_onPageAnimTick);
-    _weekTransitionAnim = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 120),
-    );
+    _pageAnim = AnimationController.unbounded(vsync: this)
+      ..value = _pageValue
+      ..addListener(_onPageAnimTick);
+    _weekTransitionAnim = AnimationController.unbounded(vsync: this);
     _attachScrollSync();
     _centerTodayAfterFrame();
   }
@@ -290,12 +307,19 @@ class _TimetableGridState extends State<TimetableGrid>
       _weekPanEnabled = false;
       _weekPanOverscroll = 0;
       _weekPanDir = 0;
+      _weekPanLastTime = Duration.zero;
+      _weekPanVelocityX = 0;
+      _pageAnim.stop();
+      _pageAnimToken++;
+      _weekTransitionToken++;
       _weekTransitionAnim.stop();
       _weekTransitionAnim.value = 0;
       _weekTransitionStage = 0;
       _pendingWeek = null;
+      _pendingLandPage = null;
       _weekSwitching = false;
       _weekTransitionDir = 0;
+      _weekTransitionVelocity = 0;
     }
     if (oldWidget.schedule.id != widget.schedule.id ||
         modeChanged ||
@@ -389,6 +413,8 @@ class _TimetableGridState extends State<TimetableGrid>
     _weekPanEnabled = widget.mode == TimetableMode.week;
     _weekPanOverscroll = 0;
     _weekPanDir = 0;
+    _weekPanLastTime = event.timeStamp;
+    _weekPanVelocityX = 0;
   }
 
   /// 触控板双指捏合：scale 是相对手势起点的累计倍率。
@@ -404,6 +430,14 @@ class _TimetableGridState extends State<TimetableGrid>
       return;
     }
     final dx = event.panDelta.dx;
+    final dtUs = (event.timeStamp - _weekPanLastTime).inMicroseconds;
+    if (dtUs > 0) {
+      final instant = dx / (dtUs / 1e6);
+      _weekPanVelocityX = _weekPanVelocityX == 0
+          ? instant
+          : _weekPanVelocityX * 0.35 + instant * 0.65;
+    }
+    _weekPanLastTime = event.timeStamp;
     if (dx.abs() < 0.01) return;
     final state = _applyWeekOverscroll(
       dir: _weekPanDir,
@@ -416,20 +450,24 @@ class _TimetableGridState extends State<TimetableGrid>
 
   void _onPanZoomEnd(PointerPanZoomEndEvent event) {
     if (!_weekPanEnabled) {
+      _weekPanEnabled = false;
       _weekPanOverscroll = 0;
       _weekPanDir = 0;
+      _weekPanVelocityX = 0;
       return;
     }
     _weekPanEnabled = false;
     final dir = _weekPanDir;
     final overscroll = _weekPanOverscroll;
+    final velocity = _weekPanVelocityX;
     _weekPanOverscroll = 0;
     _weekPanDir = 0;
+    _weekPanVelocityX = 0;
     if (dir == 0) return;
     _finishWeekSwipeGesture(
       overscroll: overscroll,
       dir: dir,
-      velocityX: 0,
+      velocityX: velocity,
     );
   }
 
@@ -590,42 +628,24 @@ class _TimetableGridState extends State<TimetableGrid>
     if (!byDistance && !byVelocity) return;
     if (dir < 0) {
       if (widget.week < widget.schedule.totalWeeks) {
-        _switchWeekBySwipe(widget.week + 1, dir);
+        _switchWeekBySwipe(widget.week + 1, dir, velocityX);
       }
     } else {
       if (widget.week > 1) {
-        _switchWeekBySwipe(widget.week - 1, dir);
+        _switchWeekBySwipe(widget.week - 1, dir, velocityX);
       }
     }
   }
 
   /// 单周模式横滑切换周次：沿滑动方向把旧周滑出，再让新周从反方向滑入
   /// 并淡入；整个过渡期间保持日期列横向滚动位置不变。
-  void _switchWeekBySwipe(int newWeek, int dir) {
-    if (widget.onWeekChange == null || _weekSwitching) return;
-    _weekSwitching = true;
-    _pendingWeek = newWeek;
-    _weekTransitionDir = dir.toDouble();
-    _weekTransitionStage = 1;
-    setState(() {});
-    _weekTransitionAnim.duration = const Duration(milliseconds: 120);
-    _weekTransitionAnim.forward(from: 0).then((_) {
-      if (!mounted || !_weekSwitching || _pendingWeek == null) return;
-      final target = _pendingWeek!;
-      _pendingWeek = null;
-      _suppressAutoCenterOnce = true;
-      setState(() => _weekTransitionStage = 2);
-      widget.onWeekChange?.call(target);
-      _weekTransitionAnim.duration = const Duration(milliseconds: 220);
-      _weekTransitionAnim.forward(from: 0).then((_) {
-        if (!mounted || !_weekSwitching) return;
-        setState(() {
-          _weekTransitionStage = 0;
-          _weekTransitionDir = 0;
-          _weekSwitching = false;
-        });
-      });
-    });
+  void _switchWeekBySwipe(int newWeek, int dir, double velocityX) {
+    _startWeekSwitch(
+      newWeek: newWeek,
+      dir: dir,
+      velocityX: velocityX,
+      landPage: null,
+    );
   }
 
   /// 各列宽度：网格模式（单周 / 本学期）下，含并排多门课的列按
@@ -739,43 +759,50 @@ class _TimetableGridState extends State<TimetableGrid>
         final content = widget.mode == TimetableMode.day
             ? _buildFocusView(theme, headerWeek, cellMap)
             : _buildGridView(theme, headerWeek, cellMap);
-        Widget child = content;
-        if (widget.mode == TimetableMode.week) {
-          final slideDistance =
-              math.min(constraints.maxWidth * 0.16, 140.0);
-          child = ClipRect(
-            child: AnimatedBuilder(
-              animation: _weekTransitionAnim,
-              child: content,
-              builder: (context, grid) {
-                if (_weekTransitionStage == 0 || grid == null) {
-                  return grid ?? const SizedBox.shrink();
-                }
-                final raw = _weekTransitionAnim.value;
-                final double dx;
-                final double opacity;
-                if (_weekTransitionStage == 1) {
-                  // 旧周沿滑动方向滑出并淡出。
-                  final t = Curves.easeInCubic.transform(raw);
-                  dx = _weekTransitionDir * slideDistance * t;
-                  opacity = 1 - t;
-                } else {
-                  // 新周从滑动方向的反侧滑入并淡入。
-                  final t = Curves.easeOutCubic.transform(raw);
-                  dx = -_weekTransitionDir * slideDistance * (1 - t);
-                  opacity = t;
-                }
+        _weekSlideDistance = math.min(constraints.maxWidth * 0.16, 140.0);
+        final Widget child = ClipRect(
+          child: AnimatedBuilder(
+            animation: _weekTransitionAnim,
+            child: content,
+            builder: (context, grid) {
+              if (grid == null) return const SizedBox.shrink();
+              if (_weekTransitionStage == 0) {
+                // 空闲时也保持同样的包装层级，避免切换瞬间子树被重建
+                // （否则单日视图的 ScrollController 会短暂挂到两个滚动视图上）。
                 return Opacity(
-                  opacity: opacity.clamp(0.0, 1.0),
+                  opacity: 1,
                   child: Transform.translate(
-                    offset: Offset(dx, 0),
+                    offset: Offset.zero,
                     child: grid,
                   ),
                 );
-              },
-            ),
-          );
-        }
+              }
+              final dir = _weekTransitionDir;
+              final dist = _weekTransitionDistance;
+              final raw = _weekTransitionAnim.value;
+              final double dx;
+              final double opacity;
+              if (_weekTransitionStage == 1) {
+                // 旧周沿滑动方向滑出并淡出，位移由弹簧控制器直接给出。
+                final t = (raw * dir / dist).clamp(0.0, 1.0);
+                dx = dir * dist * t;
+                opacity = 1 - t;
+              } else {
+                // 新周从滑动方向的反侧滑入并淡入。
+                final t = (1 + raw * dir / dist).clamp(0.0, 1.0);
+                dx = -dir * dist * (1 - t);
+                opacity = t;
+              }
+              return Opacity(
+                opacity: opacity.clamp(0.0, 1.0),
+                child: Transform.translate(
+                  offset: Offset(dx, 0),
+                  child: grid,
+                ),
+              );
+            },
+          ),
+        );
         return Listener(
           onPointerSignal: _onPointerSignal,
           onPointerPanZoomStart: _onPanZoomStart,
@@ -996,17 +1023,24 @@ class _TimetableGridState extends State<TimetableGrid>
                     child: ClipRect(
                       child: SizedBox(
                         height: _focusHeaderH,
-                        // 切换周次时（key 变化）新旧周整体淡入淡出一次。
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 240),
-                          switchInCurve: Curves.easeOut,
-                          switchOutCurve: Curves.easeIn,
-                          child: Stack(
-                            key: weekKey,
-                            clipBehavior: Clip.none,
-                            children: [for (final h in headers) h.$2],
-                          ),
-                        ),
+                        // 切换周次由外层弹簧过渡统一处理；非滑动切周时
+                        // （例如顶部周选择器）继续用淡入淡出过渡。
+                        child: _weekSwitching
+                            ? Stack(
+                                key: weekKey,
+                                clipBehavior: Clip.none,
+                                children: [for (final h in headers) h.$2],
+                              )
+                            : AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 240),
+                                switchInCurve: Curves.easeOut,
+                                switchOutCurve: Curves.easeIn,
+                                child: Stack(
+                                  key: weekKey,
+                                  clipBehavior: Clip.none,
+                                  children: [for (final h in headers) h.$2],
+                                ),
+                              ),
                       ),
                     ),
                   ),
@@ -1037,18 +1071,23 @@ class _TimetableGridState extends State<TimetableGrid>
                             child: SizedBox(
                               width: areaW,
                               height: cardAreaH,
-                              // 切换周次时（key 变化）新旧周整体淡入淡出一次，
-                              // 替代“从边界跨页滑过整周”的连续手势动画。
-                              child: AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 240),
-                                switchInCurve: Curves.easeOut,
-                                switchOutCurve: Curves.easeIn,
-                                child: Stack(
-                                  key: weekKey,
-                                  clipBehavior: Clip.none,
-                                  children: [for (final c in cards) c.$2],
-                                ),
-                              ),
+                              // 同上：滑动换周由外层弹簧过渡负责，避免双重动画。
+                              child: _weekSwitching
+                                  ? Stack(
+                                      key: weekKey,
+                                      clipBehavior: Clip.none,
+                                      children: [for (final c in cards) c.$2],
+                                    )
+                                  : AnimatedSwitcher(
+                                      duration: const Duration(milliseconds: 240),
+                                      switchInCurve: Curves.easeOut,
+                                      switchOutCurve: Curves.easeIn,
+                                      child: Stack(
+                                        key: weekKey,
+                                        clipBehavior: Clip.none,
+                                        children: [for (final c in cards) c.$2],
+                                      ),
+                                    ),
                             ),
                           ),
                         ),
@@ -1426,6 +1465,7 @@ class _TimetableGridState extends State<TimetableGrid>
   void _onPageDragStart(DragStartDetails d) {
     // 按住时立刻停掉上一段吸附动画，避免动画与拖拽互相拉扯。
     _pageAnim.stop();
+    _pageAnimToken++;
   }
 
   void _onPageDragUpdate(DragUpdateDetails d) {
@@ -1438,14 +1478,16 @@ class _TimetableGridState extends State<TimetableGrid>
 
   void _onPageDragEnd(DragEndDetails d) {
     final v = d.velocity.pixelsPerSecond.dx;
+    // 手指速度换算成「页/秒」：向左甩（v < 0）时页值增大。
+    final pageVelocity = -v / _cardSpacing;
     // 越过周一左侧：切上一周，落到上周的周日（page 6）。
     if (_pageValue < 0) {
       if (widget.onWeekChange != null &&
           widget.week > 1 &&
           (_pageValue <= -0.35 || v > 700)) {
-        _switchWeek(widget.week - 1, 6);
+        _switchWeek(widget.week - 1, 6, velocityX: v);
       } else {
-        _animatePageTo(0);
+        _animatePageTo(0, velocity: pageVelocity);
       }
       return;
     }
@@ -1454,9 +1496,9 @@ class _TimetableGridState extends State<TimetableGrid>
       if (widget.onWeekChange != null &&
           widget.week < widget.schedule.totalWeeks &&
           (_pageValue >= 6.35 || v < -700)) {
-        _switchWeek(widget.week + 1, 0);
+        _switchWeek(widget.week + 1, 0, velocityX: v);
       } else {
-        _animatePageTo(6);
+        _animatePageTo(6, velocity: pageVelocity);
       }
       return;
     }
@@ -1466,24 +1508,29 @@ class _TimetableGridState extends State<TimetableGrid>
     if (v.abs() > 250) {
       target = (v < 0 ? _pageValue + 0.5 : _pageValue - 0.5).round();
     }
-    _animatePageTo(target.clamp(0, 6).toDouble());
+    _animatePageTo(target.clamp(0, 6).toDouble(), velocity: pageVelocity);
   }
 
-  /// 边界滑动切换周次：切到 [newWeek]，并瞬间把视图落到 [landPage] 页
+  /// 边界滑动/点击占位卡切换周次：切到 [newWeek]，并落到 [landPage] 页
   /// （上一周落在周日、下一周落在周一）。
   ///
   /// 不通过 `_animatePageTo` 从边界跨页滑过去——那会在周一/周日两端之间
-  /// 快速掠过整周卡片；改为直接落位 + AnimatedSwitcher 对新旧周做整体
-  /// 淡入淡出，切换周次是独立的一次过渡，不与翻天的手势连续。
-  void _switchWeek(int newWeek, double landPage) {
+  /// 快速掠过整周卡片；改为旧周沿松手方向弹簧滑出、新周从反方向弹簧
+  /// 滑入，并继承松手速度。
+  void _switchWeek(int newWeek, double landPage, {double velocityX = 0}) {
     if (widget.onWeekChange == null) {
-      _animatePageTo(landPage > 3 ? 0 : 6);
+      _animatePageTo(
+        landPage > 3 ? 0 : 6,
+        velocity: -velocityX / _cardSpacing,
+      );
       return;
     }
-    _suppressAutoCenterOnce = true;
-    _pageAnim.stop();
-    setState(() => _pageValue = landPage);
-    widget.onWeekChange?.call(newWeek);
+    _startWeekSwitch(
+      newWeek: newWeek,
+      dir: newWeek < widget.week ? 1 : -1,
+      velocityX: velocityX,
+      landPage: landPage,
+    );
   }
 
   void _onPageDragCancel() {
@@ -1493,34 +1540,143 @@ class _TimetableGridState extends State<TimetableGrid>
   /// 点击「上一周 / 下一周」占位卡直接切换周次（带边界校验）。
   void _onEdgeCardTap(String label) {
     if (label == '上一周') {
-      if (widget.week > 1) _switchWeek(widget.week - 1, 6);
+      if (widget.week > 1) {
+        _switchWeek(widget.week - 1, 6, velocityX: 0);
+      }
     } else {
       if (widget.week < widget.schedule.totalWeeks) {
-        _switchWeek(widget.week + 1, 0);
+        _switchWeek(widget.week + 1, 0, velocityX: 0);
       }
     }
   }
 
-  void _animatePageTo(double target) {
-    if (target == _pageValue) {
+  /// 弹簧翻页：按松手速度把 [_pageValue] 从当前位置吸附到 [target]。
+  /// [velocity] 单位是页/秒（页面坐标变化速度）。
+  void _animatePageTo(double target, {double velocity = 0}) {
+    if (_weekSwitching) return;
+    if (target == _pageValue && velocity.abs() < 0.001) {
+      _pageAnim.stop();
+      _pageAnimToken++;
       setState(() => _pageValue = target);
       return;
     }
     _pageFrom = _pageValue;
     _pageAnimTarget = target;
-    // 翻页距离越长动画越久：近页干脆利落，连翻多页时匀速舒展不僵硬。
-    final dist = (target - _pageFrom).abs();
-    _pageAnim.duration = Duration(
-      milliseconds: (200 + 130 * dist).round().clamp(200, 700),
+    _pageAnim.stop();
+    final token = ++_pageAnimToken;
+    final simulation = SpringSimulation(
+      _pageSnapSpring,
+      _pageFrom,
+      _pageAnimTarget,
+      velocity,
+      tolerance: _pageSnapTolerance,
     );
-    _pageAnim.forward(from: 0);
+    _pageAnim.animateWith(simulation).then((_) {
+      if (!mounted || token != _pageAnimToken) return;
+      if (_pageValue == _pageAnimTarget) return;
+      setState(() => _pageValue = _pageAnimTarget);
+    });
   }
 
   void _onPageAnimTick() {
     if (!mounted) return;
-    final t = Curves.easeOutCubic.transform(_pageAnim.value);
+    final raw = _pageAnim.value;
+    final lo = math.min(_pageFrom, _pageAnimTarget);
+    final hi = math.max(_pageFrom, _pageAnimTarget);
     setState(() {
-      _pageValue = _pageFrom + (_pageAnimTarget - _pageFrom) * t;
+      _pageValue = raw.clamp(lo, hi);
+    });
+  }
+
+  /// 启动换周过渡：旧周沿 [dir] 方向以弹簧滑出，随后新周从反方向滑入。
+  /// [velocityX] 是松手时的水平速度（像素/秒），[landPage] 非空时在舞台 2
+  /// 瞬间把单日页落到该页（单日边界切周）。
+  void _startWeekSwitch({
+    required int newWeek,
+    required int dir,
+    required double velocityX,
+    double? landPage,
+  }) {
+    if (widget.onWeekChange == null || _weekSwitching) return;
+    _pageAnim.stop();
+    _pageAnimToken++;
+    final speed = math.max(0.0, velocityX * dir);
+    _weekSwitching = true;
+    _pendingWeek = newWeek;
+    _pendingLandPage = landPage;
+    _weekTransitionDir = dir.toDouble();
+    _weekTransitionDistance = math.max(_weekSlideDistance, 1.0);
+    _weekTransitionVelocity = speed;
+    _weekTransitionStage = 1;
+    setState(() {});
+    _runWeekTransitionStage(
+      from: 0,
+      to: dir * _weekTransitionDistance,
+      velocity: dir * speed,
+      onDone: _beginWeekStage2,
+    );
+  }
+
+  void _runWeekTransitionStage({
+    required double from,
+    required double to,
+    required double velocity,
+    required VoidCallback onDone,
+  }) {
+    final token = ++_weekTransitionToken;
+    _weekTransitionAnim.stop();
+    _weekTransitionAnim.value = from;
+    final simulation = SpringSimulation(
+      _weekTransitionSpring,
+      from,
+      to,
+      velocity,
+      tolerance: _weekTransitionTolerance,
+    );
+    _weekTransitionAnim.animateWith(simulation).then((_) {
+      if (!mounted || token != _weekTransitionToken || !_weekSwitching) return;
+      if (_weekTransitionAnim.value != to) {
+        _weekTransitionAnim.value = to;
+      }
+      onDone();
+    });
+  }
+
+  void _beginWeekStage2() {
+    if (!mounted || !_weekSwitching) return;
+    final target = _pendingWeek;
+    final landPage = _pendingLandPage;
+    _pendingWeek = null;
+    _pendingLandPage = null;
+    if (target == null) {
+      _finishWeekSwitch();
+      return;
+    }
+    _suppressAutoCenterOnce = true;
+    final dir = _weekTransitionDir;
+    final dist = _weekTransitionDistance;
+    final speed = _weekTransitionVelocity;
+    setState(() {
+      _weekTransitionStage = 2;
+      if (landPage != null) _pageValue = landPage;
+    });
+    widget.onWeekChange?.call(target);
+    _runWeekTransitionStage(
+      from: -dir * dist,
+      to: 0,
+      velocity: dir * speed,
+      onDone: _finishWeekSwitch,
+    );
+  }
+
+  void _finishWeekSwitch() {
+    if (!mounted) return;
+    _weekTransitionAnim.value = 0;
+    setState(() {
+      _weekTransitionStage = 0;
+      _weekTransitionDir = 0;
+      _weekTransitionVelocity = 0;
+      _weekSwitching = false;
     });
   }
 
