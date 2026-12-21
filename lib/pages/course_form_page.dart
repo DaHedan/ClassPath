@@ -1214,7 +1214,7 @@ class _ClassTimeDialogState extends State<_ClassTimeDialog> {
     }
     final room = _roomCtrl.text.trim();
     final building = _sourceBuilding?.name ?? '';
-    // 仅当开启「为本节单独设置地点」时保存本节地点。
+    // 仅当勾选「本节单独设置地点」时保存本节地点。
     CourseLocation? buildLocation() =>
         _customLocation && (building.isNotEmpty || room.isNotEmpty)
             ? CourseLocation(building: building, room: room)
@@ -1311,10 +1311,11 @@ class _ClassTimeDialogState extends State<_ClassTimeDialog> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-              // 为本节单独设置地点（开关）
-              SwitchListTile(
+              // 本节单独设置地点（勾选框：随对话框确定、课程表单保存生效）
+              CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('为本节单独设置地点'),
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('本节单独设置地点'),
                 subtitle: Text(
                   _customLocation
                       ? '此节的楼宇与房号将单独保存'
@@ -1323,10 +1324,11 @@ class _ClassTimeDialogState extends State<_ClassTimeDialog> {
                 ),
                 value: _customLocation,
                 onChanged: (v) {
+                  final on = v ?? false;
                   setState(() {
-                    _customLocation = v;
-                    // 开启时若尚无有效楼宇，回退到课程总体楼宇。
-                    if (v) {
+                    _customLocation = on;
+                    // 勾选时若尚无有效楼宇，回退到课程总体楼宇。
+                    if (on) {
                       final buildings = widget.schedule.buildings;
                       if (_buildingIndex < 0 ||
                           _buildingIndex >= buildings.length) {
