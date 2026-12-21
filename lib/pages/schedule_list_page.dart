@@ -5,6 +5,7 @@ import '../models/course.dart';
 import '../models/schedule.dart';
 import '../services/schedule_math.dart';
 import '../state/app_state.dart';
+import '../widgets/undo_snack_bar.dart';
 import 'course_detail_page.dart';
 import 'course_form_page.dart';
 import 'schedule_export_page.dart';
@@ -96,17 +97,13 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
         _selecting = false;
         _selected.clear();
       });
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-          content: Text('已删除 ${ids.length} 张课程表'),
-          action: SnackBarAction(
-            label: '撤销',
-            onPressed: () {
-              app.restoreSchedules(snapshot);
-            },
-          ),
-        ));
+      showUndoSnackBar(
+        context,
+        message: '已删除 ${ids.length} 张课程表',
+        onUndo: () {
+          app.restoreSchedules(snapshot);
+        },
+      );
     } finally {
       if (mounted && _deleting) setState(() => _deleting = false);
     }
@@ -151,19 +148,15 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
       setState(() => _deleting = true);
       try {
         final snapshot = await app.deleteScheduleWithUndo(id);
-        if (!mounted) return;
+        if (!mounted || !context.mounted) return;
         setState(() => _deleting = false);
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(
-            content: Text('已删除课程表「$name」'),
-            action: SnackBarAction(
-              label: '撤销',
-              onPressed: () {
-                app.restoreSchedules(snapshot);
-              },
-            ),
-          ));
+        showUndoSnackBar(
+          context,
+          message: '已删除课程表「$name」',
+          onUndo: () {
+            app.restoreSchedules(snapshot);
+          },
+        );
       } finally {
         if (mounted && _deleting) setState(() => _deleting = false);
       }
@@ -559,17 +552,13 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
         _selecting = false;
         _selected.clear();
       });
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-          content: Text('已删除 ${uids.length} 门课程'),
-          action: SnackBarAction(
-            label: '撤销',
-            onPressed: () {
-              app.restoreCourses(snapshot);
-            },
-          ),
-        ));
+      showUndoSnackBar(
+        context,
+        message: '已删除 ${uids.length} 门课程',
+        onUndo: () {
+          app.restoreCourses(snapshot);
+        },
+      );
     } finally {
       if (mounted && _deleting) setState(() => _deleting = false);
     }

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../models/schedule.dart';
 import '../services/schedule_math.dart';
 import '../state/app_state.dart';
+import '../widgets/undo_snack_bar.dart';
 import 'building_edit_page.dart';
 import 'buildings_share_page.dart';
 
@@ -223,28 +224,24 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
       _dirty = true;
       _buildingsError = null;
     });
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text('已删除 $count 栋楼宇'),
-        action: SnackBarAction(
-          label: '撤销',
-          onPressed: () {
-            if (!mounted) return;
-            setState(() {
-              for (final e in removed) {
-                if (_buildings.contains(e.building)) continue;
-                var i = e.index;
-                if (i < 0) i = 0;
-                if (i > _buildings.length) i = _buildings.length;
-                _buildings.insert(i, e.building);
-              }
-              _dirty = true;
-              _buildingsError = null;
-            });
-          },
-        ),
-      ));
+    showUndoSnackBar(
+      context,
+      message: '已删除 $count 栋楼宇',
+      onUndo: () {
+        if (!mounted) return;
+        setState(() {
+          for (final e in removed) {
+            if (_buildings.contains(e.building)) continue;
+            var i = e.index;
+            if (i < 0) i = 0;
+            if (i > _buildings.length) i = _buildings.length;
+            _buildings.insert(i, e.building);
+          }
+          _dirty = true;
+          _buildingsError = null;
+        });
+      },
+    );
   }
 
   Future<void> _save() async {

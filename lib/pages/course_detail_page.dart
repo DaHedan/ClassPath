@@ -5,6 +5,7 @@ import '../models/course.dart';
 import '../models/schedule.dart';
 import '../services/schedule_math.dart';
 import '../state/app_state.dart';
+import '../widgets/undo_snack_bar.dart';
 import 'course_form_page.dart';
 
 /// 课程详情页：展示某门课程的全部信息，并可编辑/删除。
@@ -48,23 +49,18 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
     );
     if (ok != true || !mounted) return;
     final app = context.read<AppState>();
-    final messenger = ScaffoldMessenger.of(context);
     setState(() => _deleting = true);
     try {
       final snapshot = await app.deleteCourseWithUndo(c.uid);
       if (!mounted) return;
       setState(() => _deleting = false);
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-          content: Text('已删除课程「${c.name}」'),
-          action: SnackBarAction(
-            label: '撤销',
-            onPressed: () {
-              app.restoreCourses(snapshot);
-            },
-          ),
-        ));
+      showUndoSnackBar(
+        context,
+        message: '已删除课程「${c.name}」',
+        onUndo: () {
+          app.restoreCourses(snapshot);
+        },
+      );
       Navigator.pop(context);
     } finally {
       if (mounted && _deleting) setState(() => _deleting = false);

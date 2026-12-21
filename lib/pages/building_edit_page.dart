@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/schedule.dart';
 import '../widgets/time_dial_picker.dart';
+import '../widgets/undo_snack_bar.dart';
 
 /// 楼宇编辑页：设置楼宇名称与节次时间段，支持从其他楼宇复制时间段。
 class BuildingEditPage extends StatefulWidget {
@@ -109,26 +110,22 @@ class _BuildingEditPageState extends State<BuildingEditPage> {
       _selecting = false;
       _selected.clear();
     });
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text('已删除 $count 段时间'),
-        action: SnackBarAction(
-          label: '撤销',
-          onPressed: () {
-            if (!mounted) return;
-            setState(() {
-              for (final e in removed) {
-                if (_ranges.contains(e.range)) continue;
-                var i = e.index;
-                if (i < 0) i = 0;
-                if (i > _ranges.length) i = _ranges.length;
-                _ranges.insert(i, e.range);
-              }
-            });
-          },
-        ),
-      ));
+    showUndoSnackBar(
+      context,
+      message: '已删除 $count 段时间',
+      onUndo: () {
+        if (!mounted) return;
+        setState(() {
+          for (final e in removed) {
+            if (_ranges.contains(e.range)) continue;
+            var i = e.index;
+            if (i < 0) i = 0;
+            if (i > _ranges.length) i = _ranges.length;
+            _ranges.insert(i, e.range);
+          }
+        });
+      },
+    );
   }
 
   Future<void> _copyRangesFromOtherBuilding() async {
