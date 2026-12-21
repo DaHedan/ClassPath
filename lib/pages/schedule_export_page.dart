@@ -86,7 +86,6 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
     if (!mounted || _busy) return;
     final result = await showDialog<ShareOptions>(
       context: context,
-      barrierDismissible: false,
       builder: (_) => _ShareOptionsDialog(
         initial: _options,
         courses: widget.courses,

@@ -40,6 +40,11 @@ Future<void> showAddCourseFlow(BuildContext context, Schedule schedule) async {
             title: const Text('从图片导入课程（识别结果需手动核对）'),
             onTap: () => Navigator.pop(ctx, 'image'),
           ),
+          const Divider(height: 1),
+          ListTile(
+            title: const Text('取消', textAlign: TextAlign.center),
+            onTap: () => Navigator.pop(ctx),
+          ),
         ],
       ),
     ),

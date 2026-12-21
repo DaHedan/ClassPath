@@ -281,6 +281,16 @@ Future<void> showShareSheet(
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
+                  const Divider(height: 1),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton(
+                      onPressed: busy ? null : () => Navigator.of(sheetCtx).pop(),
+                      child: const Text('取消'),
+                    ),
+                  ),
                 ],
               ),
             ),
