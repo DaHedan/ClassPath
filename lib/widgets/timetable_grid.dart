@@ -53,7 +53,7 @@ class _CellEntry {
 ///
 /// 三种显示模式（[TimetableMode]）：
 /// - 单日模式：聚焦一天，左右滑动切换星期；默认当天居中；
-/// - 单周模式：把所选周的一周并排显示（与整学期网格同布局），可选周次；
+/// - 单周模式：把所选周的一周并排显示（与整学期网格同布局），可选周次，左右滑动切换周次；
 /// - 本学期模式：不分周，同一格子内多门课程左右分列。
 ///
 /// 单日 / 单周模式按日期应用节假日调休：放假停课；调休补班日按课程表的
@@ -66,7 +66,8 @@ class TimetableGrid extends StatefulWidget {
   final TimetableGridController controller;
   final void Function(Course course, ClassTime time) onCourseTap;
 
-  /// 单日模式在周一/周日边界继续滑动时切换周次（上一周/下一周）。
+  /// 单日模式在周一/周日边界继续滑动、单周模式左右滑动时切换周次
+  /// （上一周/下一周）。
   final ValueChanged<int>? onWeekChange;
 
   /// 国务院节假日调休缓存：date("YYYY-MM-DD") -> 是否放假。
@@ -89,7 +90,7 @@ class TimetableGrid extends StatefulWidget {
 }
 
 class _TimetableGridState extends State<TimetableGrid>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   // 基础尺寸：随缩放倍率 _scale 整体放大（列宽、行高、字号）。
   static const double baseLabelW = 54;
   static const double baseColW = 100; // 每列（星期）宽度，内容较多时横向滚动
@@ -151,9 +152,35 @@ class _TimetableGridState extends State<TimetableGrid>
   /// 当天卡片是否已按当前时间定位过纵向位置（切换课程表/周次/进入聚焦视图后重置）。
   bool _focusPositionsApplied = false;
 
-  /// 是否跳过本周次切换后的自动居中：在周一/周日边界滑动切换周次时，
-  /// 视图应停在边界日而不是跳回「今天」。
+  /// 是否跳过本周次切换后的自动居中：在周一/周日边界滑动（或单周模式
+  /// 左右滑动）切换周次时，视图应停在当前页/位置而不是跳回「今天」。
   bool _suppressAutoCenterOnce = false;
+
+  /// 单周模式横滑换周的过渡动画：旧周滑出后再把新周滑入。
+  late final AnimationController _weekTransitionAnim;
+  double _weekTransitionDir = 0; // +1: 上一周（向右），-1: 下一周（向左）
+  int _weekTransitionStage = 0; // 0 空闲，1 旧周滑出，2 新周滑入
+  int? _pendingWeek;
+  bool _weekSwitching = false;
+
+  /// 单周模式左右滑动换周：外层 Listener 的原始指针跟踪状态。
+  /// 宽屏没有横向滚动余量时任意左右拖都能识别；窄屏要等日期列滚到
+  /// 对应边界后，继续越界的部分才累计，避免抢掉日期列本身的横向滚动。
+  int? _weekSwipePointer;
+  Offset _weekSwipeStart = Offset.zero;
+  Duration _weekSwipeLastTime = Duration.zero;
+  double _weekSwipeVelocityX = 0;
+  double _weekSwipeOverscroll = 0;
+  int _weekSwipeDir = 0; // +1: 向右（上一周），-1: 向左（下一周）
+  bool _weekSwipeAxisDecided = false;
+  bool _weekSwipeHorizontal = false;
+  static const double _weekSwipeThreshold = 56;
+  static const double _weekSwipeVelocityThreshold = 700;
+
+  /// 触控板双指横滑（PointerPanZoom 且未缩放）的越界累计。
+  bool _weekPanEnabled = false;
+  double _weekPanOverscroll = 0;
+  int _weekPanDir = 0;
 
   double get _labelW => baseLabelW * _scale;
   double get _colW => baseColW * _scale;
@@ -183,6 +210,10 @@ class _TimetableGridState extends State<TimetableGrid>
       vsync: this,
       duration: const Duration(milliseconds: 260),
     )..addListener(_onPageAnimTick);
+    _weekTransitionAnim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 120),
+    );
     _attachScrollSync();
     _centerTodayAfterFrame();
   }
@@ -246,6 +277,22 @@ class _TimetableGridState extends State<TimetableGrid>
     // 被 clamp 到 0 会导致视图贴左（用户反馈的“跑左边”问题）。
     final modeChanged = oldWidget.mode != widget.mode;
     final weekChanged = oldWidget.week != widget.week;
+    if (modeChanged || oldWidget.schedule.id != widget.schedule.id) {
+      _weekSwipePointer = null;
+      _weekSwipeDir = 0;
+      _weekSwipeOverscroll = 0;
+      _weekSwipeAxisDecided = false;
+      _weekSwipeHorizontal = false;
+      _weekPanEnabled = false;
+      _weekPanOverscroll = 0;
+      _weekPanDir = 0;
+      _weekTransitionAnim.stop();
+      _weekTransitionAnim.value = 0;
+      _weekTransitionStage = 0;
+      _pendingWeek = null;
+      _weekSwitching = false;
+      _weekTransitionDir = 0;
+    }
     if (oldWidget.schedule.id != widget.schedule.id ||
         modeChanged ||
         (weekChanged && widget.mode != TimetableMode.semester)) {
@@ -332,14 +379,54 @@ class _TimetableGridState extends State<TimetableGrid>
     }
   }
 
-  /// 触控板双指捏合开始：记录手势起点时的缩放倍率。
+  /// 触控板双指手势开始：记录缩放基准，并准备识别单周横滑换周。
   void _onPanZoomStart(PointerPanZoomStartEvent event) {
     _panZoomBase = _scale;
+    _weekPanEnabled = widget.mode == TimetableMode.week;
+    _weekPanOverscroll = 0;
+    _weekPanDir = 0;
   }
 
   /// 触控板双指捏合：scale 是相对手势起点的累计倍率。
+  /// 未缩放时若处于单周模式，则把横向平移当作左右滑动累计。
   void _onPanZoomUpdate(PointerPanZoomUpdateEvent event) {
     _applyScale(_panZoomBase * event.scale);
+    if (!_weekPanEnabled) return;
+    if ((event.scale - 1).abs() > 0.02) {
+      // 本次是缩放而不是横滑：取消横滑识别，避免捏合时误切周。
+      _weekPanEnabled = false;
+      _weekPanOverscroll = 0;
+      _weekPanDir = 0;
+      return;
+    }
+    final dx = event.panDelta.dx;
+    if (dx.abs() < 0.01) return;
+    final state = _applyWeekOverscroll(
+      dir: _weekPanDir,
+      overscroll: _weekPanOverscroll,
+      dx: dx,
+    );
+    _weekPanDir = state.dir;
+    _weekPanOverscroll = state.overscroll;
+  }
+
+  void _onPanZoomEnd(PointerPanZoomEndEvent event) {
+    if (!_weekPanEnabled) {
+      _weekPanOverscroll = 0;
+      _weekPanDir = 0;
+      return;
+    }
+    _weekPanEnabled = false;
+    final dir = _weekPanDir;
+    final overscroll = _weekPanOverscroll;
+    _weekPanOverscroll = 0;
+    _weekPanDir = 0;
+    if (dir == 0) return;
+    _finishWeekSwipeGesture(
+      overscroll: overscroll,
+      dir: dir,
+      velocityX: 0,
+    );
   }
 
   /// 移动端触摸双指捏合：按两指间距相对起点的变化驱动缩放。
@@ -357,7 +444,23 @@ class _TimetableGridState extends State<TimetableGrid>
   }
 
   void _onTouchPointerDown(PointerDownEvent e) {
+    final wasEmpty = _touchPointers.isEmpty;
     _touchPointers[e.pointer] = e.localPosition;
+    if (widget.mode == TimetableMode.week) {
+      if (wasEmpty) {
+        _weekSwipePointer = e.pointer;
+        _weekSwipeStart = e.localPosition;
+        _weekSwipeLastTime = e.timeStamp;
+        _weekSwipeVelocityX = 0;
+        _weekSwipeOverscroll = 0;
+        _weekSwipeDir = 0;
+        _weekSwipeAxisDecided = false;
+        _weekSwipeHorizontal = false;
+      } else {
+        // 第二根手指按下：进入双指缩放，不再识别横滑换周。
+        _weekSwipePointer = null;
+      }
+    }
     _updatePinch();
   }
 
@@ -366,9 +469,15 @@ class _TimetableGridState extends State<TimetableGrid>
       _touchPointers[e.pointer] = e.localPosition;
       _updatePinch();
     }
+    if (_weekSwipePointer == e.pointer && _touchPointers.length == 1) {
+      _updateWeekSwipe(e);
+    }
   }
 
   void _onTouchPointerEnd(PointerEvent e) {
+    if (_weekSwipePointer == e.pointer) {
+      _finishWeekSwipe(cancelled: e is PointerCancelEvent);
+    }
     if (_touchPointers.remove(e.pointer) != null) {
       _pinchBaseDist = null;
       _pinchBaseScale = null;
@@ -376,6 +485,144 @@ class _TimetableGridState extends State<TimetableGrid>
   }
 
   void _onTouchPointerCancel(PointerCancelEvent e) => _onTouchPointerEnd(e);
+
+  /// 判断当前横向滚动位置：宽屏时 min == max，两个边界同时成立。
+  ({int dir, double overscroll}) _applyWeekOverscroll({
+    required int dir,
+    required double overscroll,
+    required double dx,
+  }) {
+    var atMin = true;
+    var atMax = true;
+    final ctrl = widget.controller.hScroll;
+    if (ctrl.hasClients) {
+      final position = ctrl.position;
+      atMin = position.pixels <= position.minScrollExtent + 0.5;
+      atMax = position.pixels >= position.maxScrollExtent - 0.5;
+    }
+    if (dx < 0 && atMax) {
+      if (dir != -1) {
+        dir = -1;
+        overscroll = 0;
+      }
+      return (dir: dir, overscroll: overscroll + dx);
+    }
+    if (dx > 0 && atMin) {
+      if (dir != 1) {
+        dir = 1;
+        overscroll = 0;
+      }
+      return (dir: dir, overscroll: overscroll + dx);
+    }
+    // 日期列还在内部滚动，清空此前累计的越界量。
+    return (dir: 0, overscroll: 0);
+  }
+
+  void _updateWeekSwipe(PointerMoveEvent e) {
+    if (widget.mode != TimetableMode.week) {
+      _weekSwipePointer = null;
+      return;
+    }
+    final fromStart = e.localPosition - _weekSwipeStart;
+    if (!_weekSwipeAxisDecided) {
+      if (fromStart.distance < 10) return;
+      _weekSwipeAxisDecided = true;
+      _weekSwipeHorizontal =
+          fromStart.dx.abs() > fromStart.dy.abs() * 1.2;
+      if (!_weekSwipeHorizontal) {
+        // 纵向滚动：本次手势不参与换周识别。
+        _weekSwipePointer = null;
+        return;
+      }
+      _weekSwipeLastTime = e.timeStamp;
+    }
+    final dtUs = (e.timeStamp - _weekSwipeLastTime).inMicroseconds;
+    if (dtUs > 0) {
+      final instant = e.localDelta.dx / (dtUs / 1e6);
+      _weekSwipeVelocityX = _weekSwipeVelocityX == 0
+          ? instant
+          : _weekSwipeVelocityX * 0.35 + instant * 0.65;
+    }
+    _weekSwipeLastTime = e.timeStamp;
+    final dx = e.localDelta.dx;
+    if (dx.abs() < 0.01) return;
+    final state = _applyWeekOverscroll(
+      dir: _weekSwipeDir,
+      overscroll: _weekSwipeOverscroll,
+      dx: dx,
+    );
+    _weekSwipeDir = state.dir;
+    _weekSwipeOverscroll = state.overscroll;
+  }
+
+  void _finishWeekSwipe({required bool cancelled}) {
+    _weekSwipePointer = null;
+    final dir = _weekSwipeDir;
+    final overscroll = _weekSwipeOverscroll;
+    final velocity = _weekSwipeVelocityX;
+    final horizontal = _weekSwipeHorizontal;
+    _weekSwipeDir = 0;
+    _weekSwipeOverscroll = 0;
+    _weekSwipeVelocityX = 0;
+    _weekSwipeHorizontal = false;
+    _weekSwipeAxisDecided = false;
+    if (cancelled || !horizontal || dir == 0) return;
+    _finishWeekSwipeGesture(
+      overscroll: overscroll,
+      dir: dir,
+      velocityX: velocity,
+    );
+  }
+
+  void _finishWeekSwipeGesture({
+    required double overscroll,
+    required int dir,
+    required double velocityX,
+  }) {
+    if (_weekSwitching || dir == 0 || overscroll * dir < 0) return;
+    final byDistance = overscroll.abs() >= _weekSwipeThreshold;
+    final byVelocity = velocityX.abs() >= _weekSwipeVelocityThreshold &&
+        overscroll.abs() >= 12;
+    if (!byDistance && !byVelocity) return;
+    if (dir < 0) {
+      if (widget.week < widget.schedule.totalWeeks) {
+        _switchWeekBySwipe(widget.week + 1, dir);
+      }
+    } else {
+      if (widget.week > 1) {
+        _switchWeekBySwipe(widget.week - 1, dir);
+      }
+    }
+  }
+
+  /// 单周模式横滑切换周次：沿滑动方向把旧周滑出，再让新周从反方向滑入
+  /// 并淡入；整个过渡期间保持日期列横向滚动位置不变。
+  void _switchWeekBySwipe(int newWeek, int dir) {
+    if (widget.onWeekChange == null || _weekSwitching) return;
+    _weekSwitching = true;
+    _pendingWeek = newWeek;
+    _weekTransitionDir = dir.toDouble();
+    _weekTransitionStage = 1;
+    setState(() {});
+    _weekTransitionAnim.duration = const Duration(milliseconds: 120);
+    _weekTransitionAnim.forward(from: 0).then((_) {
+      if (!mounted || !_weekSwitching || _pendingWeek == null) return;
+      final target = _pendingWeek!;
+      _pendingWeek = null;
+      _suppressAutoCenterOnce = true;
+      setState(() => _weekTransitionStage = 2);
+      widget.onWeekChange?.call(target);
+      _weekTransitionAnim.duration = const Duration(milliseconds: 220);
+      _weekTransitionAnim.forward(from: 0).then((_) {
+        if (!mounted || !_weekSwitching) return;
+        setState(() {
+          _weekTransitionStage = 0;
+          _weekTransitionDir = 0;
+          _weekSwitching = false;
+        });
+      });
+    });
+  }
 
   /// 各列宽度：网格模式（单周 / 本学期）下，含并排多门课的列按
   /// _sharedColFactor 加宽；单日模式各列等宽。
@@ -406,6 +653,7 @@ class _TimetableGridState extends State<TimetableGrid>
   void dispose() {
     _detachScrollSync();
     _pageAnim.dispose();
+    _weekTransitionAnim.dispose();
     _dayVScroll.dispose();
     _gridVScroll.dispose();
     _headerHScroll.dispose();
@@ -484,18 +732,57 @@ class _TimetableGridState extends State<TimetableGrid>
         // 外层 Listener 拦截 Ctrl/Cmd+滚轮与触控板双指手势做缩放；
         // 此时内层 Scrollable 通过 _ZoomWheelPhysics 拒绝消费指针信号，
         // 让事件冒泡到这里。普通滚轮与拖动滚动不受影响。
+        final content = widget.mode == TimetableMode.day
+            ? _buildFocusView(theme, headerWeek, cellMap)
+            : _buildGridView(theme, headerWeek, cellMap);
+        Widget child = content;
+        if (widget.mode == TimetableMode.week) {
+          final slideDistance =
+              math.min(constraints.maxWidth * 0.16, 140.0);
+          child = ClipRect(
+            child: AnimatedBuilder(
+              animation: _weekTransitionAnim,
+              child: content,
+              builder: (context, grid) {
+                if (_weekTransitionStage == 0 || grid == null) {
+                  return grid ?? const SizedBox.shrink();
+                }
+                final raw = _weekTransitionAnim.value;
+                final double dx;
+                final double opacity;
+                if (_weekTransitionStage == 1) {
+                  // 旧周沿滑动方向滑出并淡出。
+                  final t = Curves.easeInCubic.transform(raw);
+                  dx = _weekTransitionDir * slideDistance * t;
+                  opacity = 1 - t;
+                } else {
+                  // 新周从滑动方向的反侧滑入并淡入。
+                  final t = Curves.easeOutCubic.transform(raw);
+                  dx = -_weekTransitionDir * slideDistance * (1 - t);
+                  opacity = t;
+                }
+                return Opacity(
+                  opacity: opacity.clamp(0.0, 1.0),
+                  child: Transform.translate(
+                    offset: Offset(dx, 0),
+                    child: grid,
+                  ),
+                );
+              },
+            ),
+          );
+        }
         return Listener(
           onPointerSignal: _onPointerSignal,
           onPointerPanZoomStart: _onPanZoomStart,
           onPointerPanZoomUpdate: _onPanZoomUpdate,
+          onPointerPanZoomEnd: _onPanZoomEnd,
           // 移动端触摸双指捏合缩放（桌面触控板走上面的 PanZoom 事件）。
           onPointerDown: _onTouchPointerDown,
           onPointerMove: _onTouchPointerMove,
           onPointerUp: _onTouchPointerEnd,
           onPointerCancel: _onTouchPointerCancel,
-          child: widget.mode == TimetableMode.day
-              ? _buildFocusView(theme, headerWeek, cellMap)
-              : _buildGridView(theme, headerWeek, cellMap),
+          child: child,
         );
       },
     );

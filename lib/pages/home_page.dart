@@ -357,7 +357,7 @@ class _HomePageState extends State<HomePage> {
               controller: _gridController,
               onCourseTap: _openCourse,
               holidays: app.holidays,
-              // 单日模式在周一/周日边界继续滑动时切换周次。
+              // 单日模式在周一/周日边界继续滑动、单周模式左右滑动时切换周次。
               onWeekChange: (w) {
                 if (!mounted) return;
                 final s = context.read<AppState>().activeSchedule;
