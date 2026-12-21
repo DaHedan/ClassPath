@@ -8,8 +8,59 @@ import '../services/color_generator.dart';
 import '../services/schedule_math.dart';
 import '../services/timetable_ocr.dart';
 import '../state/app_state.dart';
+import '../widgets/search_select.dart';
 import '../widgets/time_dial_picker.dart';
 import 'timetable_image_import_page.dart';
+
+/// 楼宇选择器选项：值为楼宇下标，[includeUnset] 时 -1 表示不设置。
+List<SearchSelectOption<int>> _buildingOptions(
+  List<Building> buildings, {
+  bool includeUnset = false,
+}) =>
+    [
+      if (includeUnset) (value: -1, label: '不设置'),
+      for (var i = 0; i < buildings.length; i++)
+        (value: i, label: buildings[i].name),
+    ];
+
+/// 选项少于 5 个时平铺展示的单选标签，避免把少量选项藏进下拉。
+class _FlatChoiceChips<T> extends StatelessWidget {
+  final T selected;
+  final List<SearchSelectOption<T>> options;
+  final ValueChanged<T> onSelected;
+
+  const _FlatChoiceChips({
+    super.key,
+    required this.selected,
+    required this.options,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final option in options)
+            ChoiceChip(
+              label: Text(option.label),
+              selected: option.value == selected,
+              shape: const RoundedSuperellipseBorder(
+                borderRadius: BorderRadius.all(Radius.circular(8)),
+              ),
+              onSelected: (picked) {
+                if (!picked) return;
+                onSelected(option.value);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
 
 /// 「添加课程」的统一入口：手机端先让用户选「手动添加 / 从图片导入」，
 /// 桌面与网页端（图片导入不可用）直接进手动表单。
@@ -470,27 +521,22 @@ class _CourseFormPageState extends State<CourseFormPage> {
     return '提前$m分钟';
   }
 
-  /// 提醒下拉项：预设值 + 自定义值（若不在预设中则动态加入）。
-  List<DropdownMenuItem<int?>> _remindItems() {
-    final items = <DropdownMenuItem<int?>>[
-      const DropdownMenuItem(value: null, child: Text('不提醒')),
-      for (final v in _remindPresets)
-        DropdownMenuItem(value: v, child: Text(_remindLabel(v!))),
+  /// 提醒选择器选项：0 表示不提醒，其余为提前分钟数。
+  /// 当前值为预设之外的分钟数时，动态补入一项。
+  List<SearchSelectOption<int>> _remindOptions() {
+    final options = <SearchSelectOption<int>>[
+      (value: 0, label: '不提醒'),
+      for (final v in _remindPresets) (value: v!, label: _remindLabel(v)),
     ];
     final custom = _remindMinutes;
     if (custom != null && !_remindPresets.contains(custom)) {
-      items.add(DropdownMenuItem(
-          value: custom, child: Text(_remindLabel(custom))));
+      options.add((value: custom, label: _remindLabel(custom)));
     }
-    items.add(const DropdownMenuItem(value: -1, child: Text('自定义…')));
-    return items;
+    return options;
   }
 
-  /// 下拉选中「自定义…」：等下拉菜单路由完全关闭（收起动画约 300ms）
-  /// 后再弹输入框，避免动画期间弹新路由触发框架断言（红色报错页）。
+  /// 打开自定义提醒时间输入框；它是独立动作，不混在选择器选项里。
   Future<void> _pickCustomRemind() async {
-    await Future.delayed(const Duration(milliseconds: 400));
-    if (!mounted) return;
     final m = await _customRemind();
     if (m != null && mounted) {
       setState(() {
@@ -687,26 +733,25 @@ class _CourseFormPageState extends State<CourseFormPage> {
             Text('课程表未设置楼宇，请先编辑课程表',
                 style: TextStyle(fontSize: 13, color: theme.colorScheme.error))
           else ...[
-            DropdownButtonFormField<int>(
-              initialValue: _buildingIndex,
-              decoration: const InputDecoration(
-                labelText: '楼宇',
-                border: ShapedInputBorder(
-  shape: RoundedSuperellipseBorder(
-    borderRadius: BorderRadius.all(Radius.circular(4)),
-  ),
-),
+            if (buildings.length + 1 < 5)
+              _FlatChoiceChips<int>(
+                selected: _buildingIndex,
+                options: _buildingOptions(buildings, includeUnset: true),
+                onSelected: (v) => setState(() {
+                  _buildingIndex = v;
+                  _dirty = true;
+                }),
+              )
+            else
+              SearchSelectField<int>(
+                value: _buildingIndex,
+                label: '楼宇',
+                options: _buildingOptions(buildings, includeUnset: true),
+                onChanged: (v) => setState(() {
+                  _buildingIndex = v;
+                  _dirty = true;
+                }),
               ),
-              items: [
-                const DropdownMenuItem(value: -1, child: Text('不设置')),
-                for (var i = 0; i < buildings.length; i++)
-                  DropdownMenuItem(value: i, child: Text(buildings[i].name)),
-              ],
-              onChanged: (v) => setState(() {
-                _buildingIndex = v ?? -1;
-                _dirty = true;
-              }),
-            ),
             const SizedBox(height: 12),
             TextField(
               controller: _roomCtrl,
@@ -771,27 +816,33 @@ class _CourseFormPageState extends State<CourseFormPage> {
               ),
             ),
           const SizedBox(height: 16),
-          // 提醒：下拉含预设值与「自定义…」。选中「自定义…」时先等下拉
-          // 菜单路由完全关闭再弹输入框（见 _pickCustomRemind）。
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('提前提醒'),
-            subtitle: const Text('上课前多久提醒'),
-            trailing: DropdownButton<int?>(
-              value: _remindMinutes,
-              underline: const SizedBox.shrink(),
-              items: _remindItems(),
-              onChanged: (v) {
-                if (v == -1) {
-                  _pickCustomRemind();
-                } else {
-                  setState(() {
-                    _remindMinutes = v;
+          // 提醒：选择器只列提醒时间，自定义输入作为独立动作按钮。
+          Text('提前提醒',
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: SearchSelectField<int>(
+                  value: _remindMinutes ?? 0,
+                  label: '提醒时间',
+                  options: _remindOptions(),
+                  onChanged: (v) => setState(() {
+                    _remindMinutes = v == 0 ? null : v;
                     _dirty = true;
-                  });
-                }
-              },
-            ),
+                  }),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Tooltip(
+                message: '自定义提醒时间',
+                child: TextButton.icon(
+                  onPressed: _pickCustomRemind,
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('自定义'),
+                ),
+              ),
+            ],
           ),
           const Divider(height: 32),
           // 考试信息
@@ -1446,18 +1497,29 @@ class _ClassTimeDialogState extends State<_ClassTimeDialog> {
               const SizedBox(height: 8),
               // 仅当单独设置地点时才选择楼宇与房号。
               if (_customLocation) ...[
-                DropdownButtonFormField<int>(
-                  initialValue: _buildingIndex,
-                  decoration: const InputDecoration(labelText: '楼宇'),
-                  items: [
-                    for (var i = 0; i < buildings.length; i++)
-                      DropdownMenuItem(value: i, child: Text(buildings[i].name)),
-                  ],
-                  onChanged: (v) {
-                    _buildingIndex = v ?? 0;
-                    _applyBuildingRange();
-                  },
-                ),
+                if (buildings.length < 5)
+                  _FlatChoiceChips<int>(
+                    selected: _buildingIndex,
+                    options: _buildingOptions(buildings),
+                    onSelected: (v) {
+                      _buildingIndex = v;
+                      _applyBuildingRange();
+                    },
+                  )
+                else
+                  SearchSelectField<int>(
+                    value: _buildingIndex >= 0 &&
+                            _buildingIndex < buildings.length
+                        ? _buildingIndex
+                        : null,
+                    label: '楼宇',
+                    hintText: '请选择楼宇',
+                    options: _buildingOptions(buildings),
+                    onChanged: (v) {
+                      _buildingIndex = v;
+                      _applyBuildingRange();
+                    },
+                  ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _roomCtrl,
