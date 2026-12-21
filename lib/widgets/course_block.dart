@@ -53,8 +53,9 @@ class CourseBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = Color(course.colorValue);
-    final textColor =
-        color.computeLuminance() > 0.5 ? Colors.black87 : Colors.white;
+    final isLight = color.computeLuminance() > 0.5;
+    final textColor = isLight ? Colors.black87 : Colors.white;
+    final overlayColor = isLight ? Colors.black : Colors.white;
     final teacher = (course.teacher ?? '').trim();
 
     // 时间行：取合并时段中最早的开始到最晚的结束（单时段即其本身）。
@@ -85,9 +86,7 @@ class CourseBlock extends StatelessWidget {
       if (l.isNotEmpty) infoLines.add(l);
     }
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
+    return Container(
         margin: EdgeInsets.all(1.5 * scale),
         // 有厚度的平板：先铺一层比正面深的底色作「厚度」，
         // 正面纯色块向上收一点，露出底部一圈深色厚边。
@@ -214,10 +213,24 @@ class CourseBlock extends StatelessWidget {
                   ),
                 ),
               ),
+              // 交互层：位于内容上方，提供悬停 / 按下 / 聚焦反馈，
+              // 同时支持鼠标点击与键盘激活。
+              Positioned.fill(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(6 * scale),
+                    onTap: onTap,
+                    hoverColor: overlayColor.withValues(alpha: 0.10),
+                    focusColor: overlayColor.withValues(alpha: 0.22),
+                    highlightColor: overlayColor.withValues(alpha: 0.14),
+                    splashColor: overlayColor.withValues(alpha: 0.20),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
-      ),
-    );
+      );
   }
 }

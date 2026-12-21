@@ -1080,12 +1080,20 @@ class _TimetableGridState extends State<TimetableGrid>
     // 非当天（虚化的邻天）卡片：点击整张卡片直接翻到那一天；
     // 用 IgnorePointer 屏蔽卡内课程格子的点击，避免误打开课程详情。
     if (d.abs() > 0.001) {
-      body = GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      body = _TapSurface(
+        borderRadius: BorderRadius.vertical(
+          bottom: Radius.circular(16 * _scale),
+        ),
+        semanticLabel:
+            '切换到${ScheduleMath.weekdayName(w)} ${ScheduleMath.formatMd(ScheduleMath.dateOf(headerWeek, w, widget.schedule))}',
         onTap: () => _animatePageTo((w - 1).toDouble()),
         child: IgnorePointer(child: body),
       );
     }
+    body = Padding(
+      padding: EdgeInsets.symmetric(horizontal: 5 * _scale),
+      child: body,
+    );
     return Positioned(
       left: vw / 2 + dx - cardW / 2,
       top: 0,
@@ -1128,12 +1136,20 @@ class _TimetableGridState extends State<TimetableGrid>
     }
     // 非当天（虚化的邻天）标题：点击直接翻到那一天，与卡片点击一致。
     if (d.abs() > 0.001) {
-      header = GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      header = _TapSurface(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(16 * _scale),
+        ),
+        semanticLabel:
+            '切换到${ScheduleMath.weekdayName(w)} ${ScheduleMath.formatMd(ScheduleMath.dateOf(headerWeek, w, widget.schedule))}',
         onTap: () => _animatePageTo((w - 1).toDouble()),
         child: IgnorePointer(child: header),
       );
     }
+    header = Padding(
+      padding: EdgeInsets.symmetric(horizontal: 5 * _scale),
+      child: header,
+    );
     return Positioned(
       left: vw / 2 + dx - cardW / 2,
       top: 0,
@@ -1168,15 +1184,17 @@ class _TimetableGridState extends State<TimetableGrid>
         child: Opacity(
           opacity: opacity,
           // 点击占位卡直接切换周次，无需去点模式栏里的周次选择按钮。
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          child: _TapSurface(
+            borderRadius: BorderRadius.circular(16 * _scale),
+            semanticLabel: label == '上一周' ? '切换到上一周' : '切换到下一周',
             onTap: () => _onEdgeCardTap(label),
-            child: Stack(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 5 * _scale),
+              child: Stack(
               children: [
                 // 半透明底
                 Positioned.fill(
                   child: Container(
-                    margin: EdgeInsets.symmetric(horizontal: 5 * _scale),
                     decoration: BoxDecoration(
                       color: theme.colorScheme.surfaceContainerLowest
                           .withValues(alpha: 0.7),
@@ -1230,9 +1248,10 @@ class _TimetableGridState extends State<TimetableGrid>
                 ),
               ],
             ),
+              ),
+            ),
           ),
         ),
-      ),
     );
   }
 
@@ -1249,7 +1268,6 @@ class _TimetableGridState extends State<TimetableGrid>
   ) {
     final isToday = _isToday(w, headerWeek);
     return Container(
-      margin: EdgeInsets.symmetric(horizontal: 5 * _scale),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLowest,
         // 顶部与固定标题行衔接，只保留下方圆角。
@@ -1293,7 +1311,6 @@ class _TimetableGridState extends State<TimetableGrid>
   ) {
     final primary = theme.colorScheme.primary;
     return Container(
-      margin: EdgeInsets.symmetric(horizontal: 5 * _scale),
       decoration: BoxDecoration(
         // 脱离卡片后需要自带上背景；今天用主色浅底突出。
         color: isToday
@@ -1788,5 +1805,54 @@ class _ZoomWheelPhysics extends ScrollPhysics {
       return false;
     }
     return super.shouldAcceptUserOffset(position);
+  }
+}
+
+/// 带悬停 / 按下 / 聚焦 / 键盘反馈的点击表面。
+/// 交互层叠在 [child] 上方，保证不透明内容不会遮住反馈效果。
+class _TapSurface extends StatelessWidget {
+  const _TapSurface({
+    required this.child,
+    required this.onTap,
+    required this.borderRadius,
+    this.semanticLabel,
+  });
+
+  final Widget child;
+  final VoidCallback onTap;
+  final BorderRadius borderRadius;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final overlay = Theme.of(context).colorScheme.primary;
+    final surface = Stack(
+      fit: StackFit.passthrough,
+      children: [
+        child,
+        Positioned.fill(
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: borderRadius,
+              onTap: onTap,
+              hoverColor: overlay.withValues(alpha: 0.06),
+              focusColor: overlay.withValues(alpha: 0.16),
+              highlightColor: overlay.withValues(alpha: 0.10),
+              splashColor: overlay.withValues(alpha: 0.18),
+            ),
+          ),
+        ),
+      ],
+    );
+    final label = semanticLabel;
+    if (label == null) return surface;
+    return Semantics(
+      button: true,
+      label: label,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: surface,
+    );
   }
 }
