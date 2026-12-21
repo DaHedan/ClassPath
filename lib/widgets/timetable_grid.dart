@@ -203,6 +203,10 @@ class _TimetableGridState extends State<TimetableGrid>
     return h;
   }
 
+  /// 卡片区底部给向下投影预留的溢出空间，避免阴影被 ClipRect 裁掉。
+  /// 双层投影最大向下延伸约 8 + 18 = 26（乘 _scale），取 28 留余量。
+  double get _focusShadowInset => 28 * _scale;
+
   @override
   void initState() {
     super.initState();
@@ -898,6 +902,7 @@ class _TimetableGridState extends State<TimetableGrid>
         _cardSpacing = effW * 0.74;
         final cardW = effW * 0.88;
         final contentH = _focusContentHeight();
+        final cardAreaH = contentH + _focusShadowInset;
         // 卡片区的纵向视口高度（标题行在滚动区之外）。首帧布局前滚动
         // 位置还没测出 viewportDimension，这里直接用布局约束算，避免
         // 边界占位卡读取未初始化的 viewportDimension 触发空指针异常。
@@ -1027,7 +1032,7 @@ class _TimetableGridState extends State<TimetableGrid>
                             // “透明的”）。
                             child: SizedBox(
                               width: areaW,
-                              height: contentH,
+                              height: cardAreaH,
                               // 切换周次时（key 变化）新旧周整体淡入淡出一次，
                               // 替代“从边界跨页滑过整周”的连续手势动画。
                               child: AnimatedSwitcher(
@@ -1097,7 +1102,7 @@ class _TimetableGridState extends State<TimetableGrid>
     return Positioned(
       left: vw / 2 + dx - cardW / 2,
       top: 0,
-      bottom: 0,
+      bottom: _focusShadowInset,
       width: cardW,
       child: Transform.scale(
         scale: scale,
@@ -1176,7 +1181,7 @@ class _TimetableGridState extends State<TimetableGrid>
     return Positioned(
       left: vw / 2 + dx - cardW / 2,
       top: 0,
-      bottom: 0,
+      bottom: _focusShadowInset,
       width: cardW,
       child: Transform.scale(
         scale: scale,
@@ -1267,21 +1272,26 @@ class _TimetableGridState extends State<TimetableGrid>
     Map<String, List<_CellEntry>> cellMap,
   ) {
     final isToday = _isToday(w, headerWeek);
+    final radius = BorderRadius.vertical(
+      bottom: Radius.circular(16 * _scale),
+    );
     return Container(
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLowest,
         // 顶部与固定标题行衔接，只保留下方圆角。
-        borderRadius: BorderRadius.vertical(
-          bottom: Radius.circular(16 * _scale),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isToday ? 0.2 : 0.12),
-            blurRadius: 14 * _scale,
-            offset: Offset(0, 4 * _scale),
-          ),
-        ],
+        borderRadius: radius,
+        boxShadow: _dayCardShadows(theme, isToday),
       ),
+      // 暗色主题里深色阴影在近黑背景上几乎看不见，改为叠加细描边区分卡片。
+      foregroundDecoration: theme.brightness == Brightness.dark
+          ? BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(
+                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                width: 1,
+              ),
+            )
+          : null,
       clipBehavior: Clip.antiAlias,
       child: _buildDayColumn(
         w,
@@ -1291,6 +1301,34 @@ class _TimetableGridState extends State<TimetableGrid>
         showMealText: true,
       ),
     );
+  }
+
+  /// 单日卡片的两层投影：远层柔和、近层清楚；两层都只向下投，
+  /// 扩散收窄不往外撑，单层不透明度不超过 20%。浅色主题用页面背景色
+  /// 调深得到带同色相的阴影色，而不是写死纯黑；暗色主题同样从背景派生，
+  /// 并配合 [_buildDayCardBody] 的细描边保证边缘可辨。
+  List<BoxShadow> _dayCardShadows(ThemeData theme, bool isToday) {
+    final isDark = theme.brightness == Brightness.dark;
+    final surfaceHsl = HSLColor.fromColor(theme.colorScheme.surface);
+    final shadowColor = surfaceHsl
+        .withLightness(
+          (surfaceHsl.lightness * (isDark ? 0.4 : 0.22)).clamp(0.0, 1.0),
+        )
+        .toColor();
+    return [
+      BoxShadow(
+        color: shadowColor.withValues(alpha: isToday ? 0.12 : 0.08),
+        offset: Offset(0, 8 * _scale),
+        blurRadius: 18 * _scale,
+        spreadRadius: -2 * _scale,
+      ),
+      BoxShadow(
+        color: shadowColor.withValues(alpha: isToday ? 0.16 : 0.11),
+        offset: Offset(0, 2 * _scale),
+        blurRadius: 6 * _scale,
+        spreadRadius: -1 * _scale,
+      ),
+    ];
   }
 
   /// 第 [week] 周、星期 [w] 那天是否就是今天（按实际日期比较，
