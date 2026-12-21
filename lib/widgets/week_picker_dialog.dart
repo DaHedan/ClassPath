@@ -53,30 +53,54 @@ class _WeekPickerDialog extends StatelessWidget {
             final isToday = week == todayWeek;
             final isSelected = week == selectedWeek;
             final scheme = Theme.of(context).colorScheme;
-            return InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () => Navigator.pop(context, week),
-              child: Container(
-                decoration: BoxDecoration(
-                  // 被选中的周用主色实心高亮；其余格子保持默认底色。
-                  color: isSelected
-                      ? scheme.primary
-                      : scheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(10),
-                  // 本周在未被选中时保留主色描边。
-                  border: isToday && !isSelected
-                      ? Border.all(color: scheme.primary, width: 1.4)
-                      : null,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  '$week',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                    color: isSelected ? scheme.onPrimary : scheme.onSurface,
+            final radius = BorderRadius.circular(10);
+            final overlay = isSelected ? scheme.onPrimary : scheme.onSurface;
+            void selectWeek() => Navigator.pop(context, week);
+            return Semantics(
+              button: true,
+              selected: isSelected,
+              label: '$week',
+              onTap: selectWeek,
+              excludeSemantics: true,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Container(
+                    decoration: BoxDecoration(
+                      // 被选中的周用主色实心高亮；其余格子保持默认底色。
+                      color: isSelected
+                          ? scheme.primary
+                          : scheme.surfaceContainerHighest,
+                      borderRadius: radius,
+                      // 本周在未被选中时保留主色描边。
+                      border: isToday && !isSelected
+                          ? Border.all(color: scheme.primary, width: 1.4)
+                          : null,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '$week',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight:
+                            isSelected ? FontWeight.w600 : FontWeight.w500,
+                        color:
+                            isSelected ? scheme.onPrimary : scheme.onSurface,
+                      ),
+                    ),
                   ),
-                ),
+                  Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      borderRadius: radius,
+                      onTap: selectWeek,
+                      hoverColor: overlay.withValues(alpha: 0.08),
+                      focusColor: overlay.withValues(alpha: 0.20),
+                      highlightColor: overlay.withValues(alpha: 0.12),
+                      splashColor: overlay.withValues(alpha: 0.22),
+                    ),
+                  ),
+                ],
               ),
             );
           },

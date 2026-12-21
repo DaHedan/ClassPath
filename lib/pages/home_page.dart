@@ -564,30 +564,49 @@ class _ModeToggleState extends State<_ModeToggle> {
     required bool measured,
   }) {
     final selected = mode == widget.value;
-    return InkWell(
-      key: _segmentKeys[mode],
+    final overlay =
+        selected ? scheme.onSecondaryContainer : scheme.onSurface;
+    return Semantics(
+      container: true,
+      button: true,
+      selected: selected,
+      label: _labels[mode]!,
       onTap: () => widget.onChanged(mode),
-      borderRadius: _radius,
-      child: DecoratedBox(
-        // 尚未测量出选中块位置时先由本段自己填色，避免首帧没有高亮。
-        decoration: BoxDecoration(
-          color: !measured && selected
-              ? scheme.secondaryContainer
-              : Colors.transparent,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: _segmentKeys[mode],
+          onTap: () => widget.onChanged(mode),
           borderRadius: _radius,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-          // 字重不随选中变化：否则切换时文字宽度跳变，整条会跟着抖一下。
-          child: AnimatedDefaultTextStyle(
-            duration: _duration,
-            curve: Curves.easeOut,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: selected ? scheme.onSecondaryContainer : scheme.onSurface,
+          hoverColor: overlay.withValues(alpha: 0.08),
+          focusColor: overlay.withValues(alpha: 0.20),
+          highlightColor: overlay.withValues(alpha: 0.12),
+          splashColor: overlay.withValues(alpha: 0.20),
+          child: DecoratedBox(
+            // 尚未测量出选中块位置时先由本段自己填色，避免首帧没有高亮。
+            decoration: BoxDecoration(
+              color: !measured && selected
+                  ? scheme.secondaryContainer
+                  : Colors.transparent,
+              borderRadius: _radius,
             ),
-            child: Text(_labels[mode]!),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              // 字重不随选中变化：否则切换时文字宽度跳变，整条会跟着抖一下。
+              child: AnimatedDefaultTextStyle(
+                duration: _duration,
+                curve: Curves.easeOut,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: selected
+                      ? scheme.onSecondaryContainer
+                      : scheme.onSurface,
+                ),
+                child: Text(_labels[mode]!),
+              ),
+            ),
           ),
         ),
       ),
@@ -639,46 +658,49 @@ class _ExamSectionState extends State<_ExamSection> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // 标题行：点击切换展开/收起；收起时科目以气泡显示在右侧。
-          InkWell(
-            onTap: () => setState(() => _expanded = !_expanded),
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.assignment_outlined,
-                    size: 16,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '考试安排',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+          Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: () => setState(() => _expanded = !_expanded),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.assignment_outlined,
+                      size: 16,
                       color: theme.colorScheme.primary,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _expanded
-                        ? const SizedBox.shrink()
-                        : SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                for (final c in courses) _examChip(theme, c),
-                              ],
+                    const SizedBox(width: 6),
+                    Text(
+                      '考试安排',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _expanded
+                          ? const SizedBox.shrink()
+                          : SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  for (final c in courses) _examChip(theme, c),
+                                ],
+                              ),
                             ),
-                          ),
-                  ),
-                  Icon(
-                    _expanded ? Icons.expand_less : Icons.expand_more,
-                    size: 18,
-                    color: theme.colorScheme.outline,
-                  ),
-                ],
+                    ),
+                    Icon(
+                      _expanded ? Icons.expand_less : Icons.expand_more,
+                      size: 18,
+                      color: theme.colorScheme.outline,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -720,32 +742,34 @@ class _ExamSectionState extends State<_ExamSection> {
     final color = Color(c.colorValue);
     return Padding(
       padding: const EdgeInsets.only(right: 6),
-      child: InkWell(
+      child: Material(
+        color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(10),
-        onTap: () => _showExamInfo(c),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 4),
-              Text(
-                c.name,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: theme.colorScheme.onSurfaceVariant,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => _showExamInfo(c),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration:
+                      BoxDecoration(color: color, shape: BoxShape.circle),
                 ),
-              ),
-            ],
+                const SizedBox(width: 4),
+                Text(
+                  c.name,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -1653,38 +1653,58 @@ class _WeeksMultiDialogState extends State<_WeeksMultiDialog> {
     final w = index + 1;
     final selected = _selected.contains(w);
     final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: () => setState(() {
-        if (selected) {
-          _selected.remove(w);
-        } else {
-          _selected.add(w);
-        }
-      }),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        decoration: BoxDecoration(
-          color: selected
-              ? scheme.primary
-              : scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color:
-                selected ? scheme.primary : scheme.outlineVariant,
-            width: selected ? 1.5 : 1,
+    final radius = BorderRadius.circular(8);
+    final overlay = selected ? scheme.onPrimary : scheme.onSurface;
+    void toggle() => setState(() {
+          if (selected) {
+            _selected.remove(w);
+          } else {
+            _selected.add(w);
+          }
+        });
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$w',
+      onTap: toggle,
+      excludeSemantics: true,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            decoration: BoxDecoration(
+              color: selected
+                  ? scheme.primary
+                  : scheme.surfaceContainerHighest,
+              borderRadius: radius,
+              border: Border.all(
+                color: selected ? scheme.primary : scheme.outlineVariant,
+                width: selected ? 1.5 : 1,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              '$w',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? scheme.onPrimary : scheme.onSurface,
+              ),
+            ),
           ),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          '$w',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight:
-                selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? scheme.onPrimary : scheme.onSurface,
+          Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: radius,
+              onTap: toggle,
+              hoverColor: overlay.withValues(alpha: 0.08),
+              focusColor: overlay.withValues(alpha: 0.20),
+              highlightColor: overlay.withValues(alpha: 0.12),
+              splashColor: overlay.withValues(alpha: 0.22),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -1736,21 +1756,46 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                   itemCount: ColorGenerator.palette.length,
                   itemBuilder: (context, index) {
                     final v = ColorGenerator.palette[index];
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () =>
-                          setState(() => _hsl = HSLColor.fromColor(Color(v))),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Color(v),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: _hsl.toColor().toARGB32() == v
-                                ? Colors.black
-                                : Colors.black12,
-                            width: _hsl.toColor().toARGB32() == v ? 2 : 1,
+                    final swatch = Color(v);
+                    final isCurrent = _hsl.toColor().toARGB32() == v;
+                    final overlay = swatch.computeLuminance() > 0.5
+                        ? Colors.black
+                        : Colors.white;
+                    final radius = BorderRadius.circular(8);
+                    void selectColor() => setState(
+                        () => _hsl = HSLColor.fromColor(swatch));
+                    return Semantics(
+                      button: true,
+                      selected: isCurrent,
+                      label: '预设颜色 ${index + 1}',
+                      onTap: selectColor,
+                      excludeSemantics: true,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Container(
+                            decoration: BoxDecoration(
+                              color: swatch,
+                              borderRadius: radius,
+                              border: Border.all(
+                                color:
+                                    isCurrent ? Colors.black : Colors.black12,
+                                width: isCurrent ? 2 : 1,
+                              ),
+                            ),
                           ),
-                        ),
+                          Material(
+                            type: MaterialType.transparency,
+                            child: InkWell(
+                              borderRadius: radius,
+                              onTap: selectColor,
+                              hoverColor: overlay.withValues(alpha: 0.10),
+                              focusColor: overlay.withValues(alpha: 0.24),
+                              highlightColor: overlay.withValues(alpha: 0.14),
+                              splashColor: overlay.withValues(alpha: 0.24),
+                            ),
+                          ),
+                        ],
                       ),
                     );
                   },
