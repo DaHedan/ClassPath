@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../models/schedule.dart';
 import '../services/schedule_math.dart';
 import '../state/app_state.dart';
+import '../widgets/search_select.dart';
 import '../widgets/undo_snack_bar.dart';
 import 'building_edit_page.dart';
 import 'buildings_share_page.dart';
@@ -620,7 +621,6 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
           ),
           const SizedBox(height: 4),
           _mealDropdown(
-            theme,
             '午餐',
             _lunchAfter,
             (v) => setState(() {
@@ -629,7 +629,6 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
             }),
           ),
           _mealDropdown(
-            theme,
             '晚餐',
             _dinnerAfter,
             (v) => setState(() {
@@ -674,27 +673,28 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
   }
 
   Widget _mealDropdown(
-    ThemeData theme,
     String label,
     int value,
     ValueChanged<int> onChanged,
   ) {
+    final options = <SearchSelectOption<int>>[
+      (value: 0, label: '不设置'),
+      for (var i = 1; i <= (_periodsPerDay ?? 0); i++)
+        (value: i, label: '第$i节后'),
+    ];
     return Row(
       children: [
         Text(label),
         const Spacer(),
         // 固定宽度，避免选中文字长度变化导致选项位置左右移动。
         SizedBox(
-          width: 110,
-          child: DropdownButton<int>(
-            value: value,
-            isExpanded: true,
-            items: [
-              const DropdownMenuItem(value: 0, child: Text('不设置')),
-              for (var i = 1; i <= (_periodsPerDay ?? 0); i++)
-                DropdownMenuItem(value: i, child: Text('第$i节后')),
-            ],
-            onChanged: (v) => onChanged(v ?? 0),
+          width: 128,
+          child: SearchSelectField<int>(
+            value: options.any((o) => o.value == value) ? value : 0,
+            options: options,
+            dense: true,
+            searchHint: '搜索节次',
+            onChanged: onChanged,
           ),
         ),
       ],
@@ -814,34 +814,22 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
               ],
             ),
             const SizedBox(height: 6),
-            DropdownButtonFormField<String>(
-              initialValue: current,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: '当天使用原本哪天的课',
-                isDense: true,
-                border: ShapedInputBorder(
-  shape: RoundedSuperellipseBorder(
-    borderRadius: BorderRadius.all(Radius.circular(4)),
-  ),
-),
-                contentPadding:
-                    EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              ),
-              items: [
-                const DropdownMenuItem(value: '', child: Text('无')),
+            SearchSelectField<String>(
+              value: current,
+              label: '当天使用原本哪天的课',
+              dense: true,
+              searchHint: '搜索日期',
+              options: [
+                (value: '', label: '无'),
                 for (final rd in restDays)
-                  DropdownMenuItem(
+                  (
                     value: ScheduleMath.dateStr(rd),
-                    child: Text(
-                      '${ScheduleMath.weekdayName(rd.weekday)}'
-                      '（${ScheduleMath.formatMd(rd)}）',
-                      style: const TextStyle(fontSize: 13),
-                    ),
+                    label: '${ScheduleMath.weekdayName(rd.weekday)}'
+                        '（${ScheduleMath.formatMd(rd)}）',
                   ),
               ],
               onChanged: (v) => setState(() {
-                final sel = v ?? '';
+                final sel = v;
                 _reschedules.removeWhere((r) => r.date == dateStr);
                 if (sel.isNotEmpty) {
                   _reschedules.add(RescheduleDay(date: dateStr, source: sel));

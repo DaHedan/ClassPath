@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/schedule.dart';
+import '../widgets/search_select.dart';
 import '../widgets/time_dial_picker.dart';
 import '../widgets/undo_snack_bar.dart';
 
@@ -371,38 +372,34 @@ class _PeriodTimeDialogState extends State<_PeriodTimeDialog> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              DropdownButton<int>(
-                value: _from,
-                hint: const Text('第X节'),
-                items: [
-                  for (var i = 1; i <= widget.maxPeriods; i++)
-                    DropdownMenuItem(value: i, child: Text('第$i节')),
-                ],
-                onChanged: (v) => setState(() {
-                  _from = v;
-                  _periodError = null;
-                }),
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8),
-                child: Text('至'),
-              ),
-              DropdownButton<int>(
-                value: _to,
-                hint: const Text('第X节'),
-                items: [
-                  for (var i = 1; i <= widget.maxPeriods; i++)
-                    DropdownMenuItem(value: i, child: Text('第$i节')),
-                ],
-                onChanged: (v) => setState(() {
-                  _to = v;
-                  _periodError = null;
-                }),
-              ),
+          SearchSelectField<int>(
+            value: _from,
+            label: '起始节次',
+            dense: true,
+            searchHint: '搜索节次',
+            options: [
+              for (var i = 1; i <= widget.maxPeriods; i++)
+                (value: i, label: '第$i节'),
             ],
+            onChanged: (v) => setState(() {
+              _from = v;
+              _periodError = null;
+            }),
+          ),
+          const SizedBox(height: 8),
+          SearchSelectField<int>(
+            value: _to,
+            label: '结束节次',
+            dense: true,
+            searchHint: '搜索节次',
+            options: [
+              for (var i = 1; i <= widget.maxPeriods; i++)
+                (value: i, label: '第$i节'),
+            ],
+            onChanged: (v) => setState(() {
+              _to = v;
+              _periodError = null;
+            }),
           ),
           if (_periodError != null)
             Padding(
