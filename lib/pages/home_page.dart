@@ -11,6 +11,7 @@ import '../widgets/timetable_grid.dart';
 import '../widgets/week_picker_dialog.dart';
 import 'course_detail_page.dart';
 import 'course_form_page.dart';
+import 'schedule_export_page.dart';
 import 'schedule_form_page.dart';
 import 'schedule_import_page.dart';
 import 'schedule_list_page.dart';
@@ -24,7 +25,7 @@ import '../theme/app_typography.dart';
 /// - 网格上方为单日 / 单周 / 本学期模式切换，单日与单周模式下可选择周次
 ///   （默认当前周）；
 /// - 网格下方为考试安排卡片区；
-/// - 右上角菜单进入课程表管理与设置，另有添加快捷入口。
+/// - 右上角菜单进入导出课程表、课程表管理与设置，另有添加快捷入口。
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -216,6 +217,13 @@ class _HomePageState extends State<HomePage> {
     MaterialPageRoute(builder: (_) => const SettingsPage()),
   );
 
+  void _openExport(Schedule schedule, List<Course> courses) => Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => ScheduleExportPage(schedule: schedule, courses: courses),
+    ),
+  );
+
   // ---------- 构建 ----------
 
   @override
@@ -332,10 +340,12 @@ class _HomePageState extends State<HomePage> {
             tooltip: '菜单',
             icon: const Icon(Icons.more_vert),
             onSelected: (v) {
+              if (v == 'export') _openExport(schedule, courses);
               if (v == 'manage') _openList();
               if (v == 'settings') _openSettings();
             },
             itemBuilder: (_) => const [
+              PopupMenuItem(value: 'export', child: Text('导出课程表')),
               PopupMenuItem(value: 'manage', child: Text('课程表管理')),
               PopupMenuItem(value: 'settings', child: Text('设置')),
             ],
