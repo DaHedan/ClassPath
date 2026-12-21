@@ -7,12 +7,16 @@ Future<int?> showWeekPicker(
 
   /// 今天实际所在的周（用于高亮「本周」）。
   required int todayWeek,
+
+  /// 当前正在查看的周（用于实心高亮「已选中」）。
+  required int selectedWeek,
 }) {
   return showDialog<int>(
     context: context,
     builder: (_) => _WeekPickerDialog(
       totalWeeks: totalWeeks,
       todayWeek: todayWeek,
+      selectedWeek: selectedWeek,
     ),
   );
 }
@@ -20,10 +24,12 @@ Future<int?> showWeekPicker(
 class _WeekPickerDialog extends StatelessWidget {
   final int totalWeeks;
   final int todayWeek;
+  final int selectedWeek;
 
   const _WeekPickerDialog({
     required this.totalWeeks,
     required this.todayWeek,
+    required this.selectedWeek,
   });
 
   @override
@@ -45,16 +51,20 @@ class _WeekPickerDialog extends StatelessWidget {
           itemBuilder: (context, index) {
             final week = index + 1;
             final isToday = week == todayWeek;
+            final isSelected = week == selectedWeek;
             final scheme = Theme.of(context).colorScheme;
             return InkWell(
               borderRadius: BorderRadius.circular(10),
               onTap: () => Navigator.pop(context, week),
               child: Container(
                 decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest,
+                  // 被选中的周用主色实心高亮；其余格子保持默认底色。
+                  color: isSelected
+                      ? scheme.primary
+                      : scheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(10),
-                  // 本周用主色描边做小高亮。
-                  border: isToday
+                  // 本周在未被选中时保留主色描边。
+                  border: isToday && !isSelected
                       ? Border.all(color: scheme.primary, width: 1.4)
                       : null,
                 ),
@@ -63,8 +73,8 @@ class _WeekPickerDialog extends StatelessWidget {
                   '$week',
                   style: TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: scheme.onSurface,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                    color: isSelected ? scheme.onPrimary : scheme.onSurface,
                   ),
                 ),
               ),

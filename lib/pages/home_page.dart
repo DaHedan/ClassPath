@@ -170,6 +170,7 @@ class _HomePageState extends State<HomePage> {
       context,
       totalWeeks: s.totalWeeks,
       todayWeek: ScheduleMath.currentWeekOfNow(s),
+      selectedWeek: _week,
     );
     if (w != null && mounted) setState(() => _week = w);
   }
