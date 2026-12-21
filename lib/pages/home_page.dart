@@ -189,13 +189,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _openCourseDetail(Course course) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => CourseDetailPage(course: course)),
-    );
-  }
-
   void _openList() => Navigator.push(
     context,
     MaterialPageRoute(builder: (_) => const ScheduleListPage()),
@@ -353,7 +346,7 @@ class _HomePageState extends State<HomePage> {
               },
             ),
           ),
-          _ExamSection(courses: examCourses, onCourseTap: _openCourseDetail),
+          _ExamSection(courses: examCourses),
         ],
       ),
     );
@@ -598,9 +591,8 @@ int _examStartMinutes(ExamInfo e) {
 /// 点击标题行可收起为一行；收起后考试科目以气泡形式显示在「考试安排」右侧。
 class _ExamSection extends StatefulWidget {
   final List<Course> courses;
-  final ValueChanged<Course> onCourseTap;
 
-  const _ExamSection({required this.courses, required this.onCourseTap});
+  const _ExamSection({required this.courses});
 
   @override
   State<_ExamSection> createState() => _ExamSectionState();
@@ -694,14 +686,22 @@ class _ExamSectionState extends State<_ExamSection> {
     );
   }
 
-  /// 收起状态下的科目气泡：课程色浅底 + 色点 + 名称，点击打开课程详情。
+  /// 打开考试信息弹窗（不进入课程详情页）。
+  void _showExamInfo(Course c) {
+    showDialog<void>(
+      context: context,
+      builder: (_) => _ExamInfoDialog(course: c),
+    );
+  }
+
+  /// 收起状态下的科目气泡：课程色浅底 + 色点 + 名称，点击查看考试信息。
   Widget _examChip(ThemeData theme, Course c) {
     final color = Color(c.colorValue);
     return Padding(
       padding: const EdgeInsets.only(right: 6),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
-        onTap: () => widget.onCourseTap(c),
+        onTap: () => _showExamInfo(c),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
           decoration: BoxDecoration(
@@ -737,7 +737,7 @@ class _ExamSectionState extends State<_ExamSection> {
       margin: const EdgeInsets.only(bottom: 6),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => widget.onCourseTap(c),
+        onTap: () => _showExamInfo(c),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: Row(
@@ -806,6 +806,121 @@ class _ExamSectionState extends State<_ExamSection> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 考试信息弹窗：只展示该门课程的考试安排，不进入课程详情页。
+class _ExamInfoDialog extends StatelessWidget {
+  final Course course;
+
+  const _ExamInfoDialog({required this.course});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final exam = course.exam!;
+    return AlertDialog(
+      title: Row(
+        children: [
+          Icon(
+            Icons.assignment_outlined,
+            size: 20,
+            color: theme.colorScheme.primary,
+          ),
+          const SizedBox(width: 8),
+          const Expanded(child: Text('考试信息')),
+        ],
+      ),
+      content: SizedBox(
+        width: 320,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: Color(course.colorValue),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      course.name,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (exam.date != null)
+                _row(
+                  theme,
+                  Icons.calendar_today_outlined,
+                  '日期',
+                  ScheduleMath.formatFull(exam.date!),
+                ),
+              if (exam.timeText != null && exam.timeText!.trim().isNotEmpty)
+                _row(theme, Icons.schedule_outlined, '时间',
+                    exam.timeText!.trim()),
+              if (exam.location != null && exam.location!.trim().isNotEmpty)
+                _row(theme, Icons.location_on_outlined, '地点',
+                    exam.location!.trim()),
+              if (exam.seat != null && exam.seat!.trim().isNotEmpty)
+                _row(theme, Icons.event_seat_outlined, '座位号',
+                    exam.seat!.trim()),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('关闭'),
+        ),
+      ],
+    );
+  }
+
+  Widget _row(ThemeData theme, IconData icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(
+              icon,
+              size: 17,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 48,
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 13, color: theme.colorScheme.outline),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(fontSize: 14, height: 1.35),
+            ),
+          ),
+        ],
       ),
     );
   }
