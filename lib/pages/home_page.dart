@@ -182,10 +182,30 @@ class _HomePageState extends State<HomePage> {
     await showAddCourseFlow(context, s);
   }
 
-  void _openCourse(Course course, ClassTime time) {
+  Future<void> _openCourse(Course course, ClassTime time) async {
+    final action = await showDialog<_CourseDialogAction>(
+      context: context,
+      builder: (_) => _CourseInfoDialog(course: course, time: time),
+    );
+    if (!mounted || action == null) return;
+    if (action == _CourseDialogAction.detail) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => CourseDetailPage(course: course)),
+      );
+      return;
+    }
+    final app = context.read<AppState>();
+    final schedule = app.schedules
+            .where((s) => s.id == course.scheduleId)
+            .firstOrNull ??
+        app.activeSchedule;
+    if (schedule == null) return;
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => CourseDetailPage(course: course)),
+      MaterialPageRoute(
+        builder: (_) => CourseFormPage(schedule: schedule, course: course),
+      ),
     );
   }
 
@@ -864,21 +884,29 @@ class _ExamInfoDialog extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               if (exam.date != null)
-                _row(
-                  theme,
-                  Icons.calendar_today_outlined,
-                  '日期',
-                  ScheduleMath.formatFull(exam.date!),
+                _InfoRow(
+                  icon: Icons.calendar_today_outlined,
+                  label: '日期',
+                  value: ScheduleMath.formatFull(exam.date!),
                 ),
               if (exam.timeText != null && exam.timeText!.trim().isNotEmpty)
-                _row(theme, Icons.schedule_outlined, '时间',
-                    exam.timeText!.trim()),
+                _InfoRow(
+                  icon: Icons.schedule_outlined,
+                  label: '时间',
+                  value: exam.timeText!.trim(),
+                ),
               if (exam.location != null && exam.location!.trim().isNotEmpty)
-                _row(theme, Icons.location_on_outlined, '地点',
-                    exam.location!.trim()),
+                _InfoRow(
+                  icon: Icons.location_on_outlined,
+                  label: '地点',
+                  value: exam.location!.trim(),
+                ),
               if (exam.seat != null && exam.seat!.trim().isNotEmpty)
-                _row(theme, Icons.event_seat_outlined, '座位号',
-                    exam.seat!.trim()),
+                _InfoRow(
+                  icon: Icons.event_seat_outlined,
+                  label: '座位号',
+                  value: exam.seat!.trim(),
+                ),
             ],
           ),
         ),
@@ -891,8 +919,139 @@ class _ExamInfoDialog extends StatelessWidget {
       ],
     );
   }
+}
 
-  Widget _row(ThemeData theme, IconData icon, String label, String value) {
+/// 课程格子点击后的操作：详情 / 编辑。
+enum _CourseDialogAction { detail, edit }
+
+/// 课程格子弹窗：展示当前节次的课程摘要，可进入详情页或编辑页。
+class _CourseInfoDialog extends StatelessWidget {
+  final Course course;
+  final ClassTime time;
+
+  const _CourseInfoDialog({required this.course, required this.time});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final teacher = course.teacher?.trim() ?? '';
+    final overrideLocation = time.location?.display.trim() ?? '';
+    final overallLocation = course.location.display.trim();
+    final location =
+        overrideLocation.isNotEmpty ? overrideLocation : overallLocation;
+    final weeksText = time.weeks == null
+        ? '全部周'
+        : time.weeks!.isEmpty
+            ? '未选择'
+            : ScheduleMath.weeksToText(time.weeks!);
+    return AlertDialog(
+      title: Row(
+        children: [
+          Icon(
+            Icons.menu_book_outlined,
+            size: 20,
+            color: theme.colorScheme.primary,
+          ),
+          const SizedBox(width: 8),
+          const Expanded(child: Text('课程信息')),
+        ],
+      ),
+      content: SizedBox(
+        width: 320,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: Color(course.colorValue),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      course.name,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (course.id.trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Text(
+                        '编号 ${course.id}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.outline,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (teacher.isNotEmpty)
+                _InfoRow(
+                  icon: Icons.person_outline,
+                  label: '教师',
+                  value: teacher,
+                ),
+              _InfoRow(
+                icon: Icons.schedule_outlined,
+                label: '时间',
+                value:
+                    '${time.weekdayLabel} ${time.periodLabel}  ${time.start}-${time.end}',
+              ),
+              _InfoRow(
+                icon: Icons.location_on_outlined,
+                label: '地点',
+                value: location.isEmpty ? '未设置' : location,
+              ),
+              _InfoRow(
+                icon: Icons.date_range_outlined,
+                label: '上课周',
+                value: weeksText,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, _CourseDialogAction.edit),
+          child: const Text('编辑'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _CourseDialogAction.detail),
+          child: const Text('详情'),
+        ),
+      ],
+    );
+  }
+}
+
+/// 弹窗内的一行「标签 + 值」信息。
+class _InfoRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
