@@ -38,6 +38,9 @@ class _Candidate {
   /// 节次是否落在当前课程表的节数范围内。
   bool selected;
 
+  /// 是否展开识别原文。
+  bool expanded = false;
+
   _Candidate(this.course, {required this.importable})
       : selected = importable;
 }
@@ -306,97 +309,147 @@ class _TimetableImageImportPageState extends State<TimetableImageImportPage> {
 
   Widget _courseCard(ThemeData theme, _Candidate cand) {
     final c = cand.course;
+    final canToggle = cand.importable && !_importing;
+    void toggleSelected() {
+      if (!canToggle) return;
+      setState(() => cand.selected = !cand.selected);
+    }
+
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
-      child: ExpansionTile(
-        shape: const Border(),
-        collapsedShape: const Border(),
-        leading: Checkbox(
-          value: cand.selected,
-          onChanged: (cand.importable && !_importing)
-              ? (v) => setState(() => cand.selected = v ?? false)
-              : null,
-        ),
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(
-                c.name,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 整块文字区域都可勾选，展开原文交给右侧箭头按钮，
+              // 避免「点课程名只展开、不勾选」。
+              Expanded(
+                child: InkWell(
+                  onTap: canToggle ? toggleSelected : null,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 4, right: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Checkbox(
+                          value: cand.selected,
+                          onChanged: canToggle
+                              ? (v) => setState(
+                                    () => cand.selected = v ?? false,
+                                  )
+                              : null,
+                        ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        c.name,
+                                        style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    if (c.id != null && c.id!.isNotEmpty)
+                                      Text(
+                                        c.id!,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: theme.colorScheme.outline,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                if (c.teacher != null) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    c.teacher!,
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                ],
+                                const SizedBox(height: 4),
+                                for (final t in c.classTimes)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 2),
+                                    child: Text(
+                                      [
+                                        ScheduleMath.weekdayName(t.weekday),
+                                        t.periodLabel,
+                                        t.weeks == null
+                                            ? '全部周'
+                                            : ScheduleMath.weeksToText(
+                                                t.weeks!,
+                                              ),
+                                        if (t.location != null) t.location!,
+                                      ].join(' · '),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                if (!cand.importable)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      '节次超出当前课程表的节数（${widget.schedule.periodsPerDay} 节），无法导入',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: theme.colorScheme.error,
+                                      ),
+                                    ),
+                                  ),
+                                const SizedBox(height: 8),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
-            ),
-            if (c.id != null && c.id!.isNotEmpty)
-              Text(
-                c.id!,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: theme.colorScheme.outline,
+              IconButton(
+                tooltip: cand.expanded ? '收起识别原文' : '查看识别原文',
+                onPressed: () =>
+                    setState(() => cand.expanded = !cand.expanded),
+                icon: Icon(
+                  cand.expanded ? Icons.expand_less : Icons.expand_more,
                 ),
               ),
-          ],
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (c.teacher != null) ...[
-              const SizedBox(height: 2),
-              Text(c.teacher!, style: const TextStyle(fontSize: 12)),
             ],
-            const SizedBox(height: 4),
-            for (final t in c.classTimes)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 2),
+          ),
+          if (cand.expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                ),
                 child: Text(
-                  [
-                    ScheduleMath.weekdayName(t.weekday),
-                    t.periodLabel,
-                    t.weeks == null
-                        ? '全部周'
-                        : ScheduleMath.weeksToText(t.weeks!),
-                    if (t.location != null) t.location!,
-                  ].join(' · '),
+                  c.rawText,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11,
+                    height: 1.5,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),
-            if (!cand.importable)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  '节次超出当前课程表的节数（${widget.schedule.periodsPerDay} 节），无法导入',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: theme.colorScheme.error,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(8),
             ),
-            child: Text(
-              c.rawText,
-              style: TextStyle(
-                fontSize: 11,
-                height: 1.5,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
         ],
       ),
     );

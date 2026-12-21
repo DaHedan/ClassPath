@@ -106,6 +106,13 @@ class _CourseFormPageState extends State<CourseFormPage> {
   /// 正在保存：锁定保存按钮，防止重复写入。
   bool _saving = false;
 
+  /// 各字段的行内校验提示。
+  String? _nameError;
+  String? _idError;
+  String? _classTimesError;
+  bool _validateClassTimes = false;
+  String? _examTimeError;
+
   Schedule get schedule => widget.schedule;
 
   @override
@@ -183,11 +190,6 @@ class _CourseFormPageState extends State<CourseFormPage> {
     return i < 0 ? -1 : i;
   }
 
-  void _snack(String msg) =>
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(msg)));
-
   void _markDirty() {
     if (!_dirty) setState(() => _dirty = true);
   }
@@ -261,37 +263,56 @@ class _CourseFormPageState extends State<CourseFormPage> {
 
   Future<void> _save() async {
     if (_saving) return;
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _nameError = null;
+      _idError = null;
+      _classTimesError = null;
+      _validateClassTimes = false;
+      _examTimeError = null;
+    });
     try {
       final name = _nameCtrl.text.trim();
-    if (name.isEmpty) {
-      _snack('请输入课程名称');
-      return;
-    }
-    final idText = _courseId.trim();
-    if (idText.isEmpty) {
-      _snack('请输入课程编号');
-      return;
-    }
-    final app = context.read<AppState>();
-    final dup = app.coursesOf(schedule.id).any(
-        (c) => c.uid != widget.course?.uid && c.id == idText);
-    if (dup) {
-      _snack('编号「$idText」已被其他课程使用');
-      return;
-    }
-    for (final ct in _classTimes) {
-      if (ct.weeks != null && ct.weeks!.isEmpty) {
-        _snack('「${ct.weekdayLabel}${ct.periodLabel}」请选择上课周');
+      if (name.isEmpty) {
+        setState(() => _nameError = '请输入课程名称');
         return;
       }
-    }
-    if (_classTimes.isEmpty) {
-      _snack('请至少添加一组上课时间');
-      return;
-    }
+      final idText = _courseId.trim();
+      if (idText.isEmpty) {
+        setState(() => _idError = '请输入编号');
+        return;
+      }
+      final app = context.read<AppState>();
+      final dup = app.coursesOf(schedule.id).any(
+          (c) => c.uid != widget.course?.uid && c.id == idText);
+      if (dup) {
+        setState(() => _idError = '编号已被使用');
+        return;
+      }
+      if (_classTimes.isEmpty) {
+        setState(() => _classTimesError = '请至少添加一组上课时间');
+        return;
+      }
+      final hasEmptyWeeks = _classTimes.any(
+          (ct) => ct.weeks != null && ct.weeks!.isEmpty);
+      if (hasEmptyWeeks) {
+        setState(() => _validateClassTimes = true);
+        return;
+      }
 
-    final conflicts = _findConflicts(app);
+      if ((_examStart == null) != (_examEnd == null)) {
+        setState(() => _examTimeError = '请同时设置考试的开始与结束时间');
+        return;
+      }
+      if (_examStart != null &&
+          _examEnd != null &&
+          _examEnd!.hour * 60 + _examEnd!.minute <=
+              _examStart!.hour * 60 + _examStart!.minute) {
+        setState(() => _examTimeError = '考试结束时间需晚于开始时间');
+        return;
+      }
+
+      final conflicts = _findConflicts(app);
     if (conflicts.isNotEmpty) {
       final proceed = await showDialog<bool>(
         context: context,
@@ -310,18 +331,6 @@ class _CourseFormPageState extends State<CourseFormPage> {
         ),
       );
       if (proceed != true) return;
-    }
-
-    if ((_examStart == null) != (_examEnd == null)) {
-      _snack('请同时设置考试的开始与结束时间');
-      return;
-    }
-    if (_examStart != null &&
-        _examEnd != null &&
-        _examEnd!.hour * 60 + _examEnd!.minute <=
-            _examStart!.hour * 60 + _examStart!.minute) {
-      _snack('考试结束时间需晚于开始时间');
-      return;
     }
 
     final location = CourseLocation(
@@ -406,6 +415,7 @@ class _CourseFormPageState extends State<CourseFormPage> {
       // 节次可多选，一次可添加多段上课时间。
       setState(() {
         _classTimes.addAll(result);
+        _classTimesError = null;
         _dirty = true;
       });
     }
@@ -540,6 +550,7 @@ class _CourseFormPageState extends State<CourseFormPage> {
     if (t != null) {
       setState(() {
         _examStart = t;
+        _examTimeError = null;
         _dirty = true;
       });
     }
@@ -553,6 +564,7 @@ class _CourseFormPageState extends State<CourseFormPage> {
     if (t != null) {
       setState(() {
         _examEnd = t;
+        _examTimeError = null;
         _dirty = true;
       });
     }
@@ -590,10 +602,17 @@ class _CourseFormPageState extends State<CourseFormPage> {
                 child: TextField(
                   controller: _idCtrl,
                   keyboardType: TextInputType.number,
-                  onChanged: (v) => _courseId = v.trim(),
-                  decoration: const InputDecoration(
+                  onChanged: (v) {
+                    _courseId = v.trim();
+                    if (_idError != null) {
+                      setState(() => _idError = null);
+                    }
+                  },
+                  decoration: InputDecoration(
                     labelText: '编号',
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
+                    errorText: _idError,
+                    errorMaxLines: 2,
                   ),
                 ),
               ),
@@ -601,10 +620,16 @@ class _CourseFormPageState extends State<CourseFormPage> {
               Expanded(
                 child: TextField(
                   controller: _nameCtrl,
-                  decoration: const InputDecoration(
+                  onChanged: (v) {
+                    if (_nameError != null && v.trim().isNotEmpty) {
+                      setState(() => _nameError = null);
+                    }
+                  },
+                  decoration: InputDecoration(
                     labelText: '课程名称 *',
                     hintText: '如：高等数学',
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
+                    errorText: _nameError,
                   ),
                 ),
               ),
@@ -689,9 +714,15 @@ class _CourseFormPageState extends State<CourseFormPage> {
           if (_classTimes.isEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Text('至少添加一组上课时间',
-                  style: TextStyle(
-                      fontSize: 12, color: theme.colorScheme.outline)),
+              child: Text(
+                _classTimesError ?? '至少添加一组上课时间',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: _classTimesError != null
+                      ? theme.colorScheme.error
+                      : theme.colorScheme.outline,
+                ),
+              ),
             )
           else
             // 拖动拇指可调整上课时间的先后顺序。
@@ -790,6 +821,20 @@ class _CourseFormPageState extends State<CourseFormPage> {
               ),
             ],
           ),
+          if (_examTimeError != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  _examTimeError!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+              ),
+            ),
           const SizedBox(height: 12),
           TextField(
             controller: _examLocationCtrl,
@@ -818,6 +863,7 @@ class _CourseFormPageState extends State<CourseFormPage> {
                   _examDate = null;
                   _examStart = null;
                   _examEnd = null;
+                  _examTimeError = null;
                   _examLocationCtrl.clear();
                   _examSeatCtrl.clear();
                   _dirty = true;
@@ -877,6 +923,8 @@ class _CourseFormPageState extends State<CourseFormPage> {
         : ct.weeks!.isEmpty
             ? '未选择'
             : ScheduleMath.weeksToText(ct.weeks!);
+    final missingWeeks =
+        _validateClassTimes && ct.weeks != null && ct.weeks!.isEmpty;
     return Card(
       key: key,
       margin: const EdgeInsets.only(bottom: 8),
@@ -938,6 +986,20 @@ class _CourseFormPageState extends State<CourseFormPage> {
               ],
             ),
           ),
+          if (missingWeeks)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '请选择上课周',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -1860,6 +1922,9 @@ class _CustomRemindDialogState extends State<_CustomRemindDialog> {
   late final TextEditingController _ctrl =
       TextEditingController(text: widget.initial?.toString() ?? '30');
 
+  /// 分钟数的行内校验提示。
+  String? _error;
+
   @override
   void dispose() {
     _ctrl.dispose();
@@ -1871,20 +1936,28 @@ class _CustomRemindDialogState extends State<_CustomRemindDialog> {
     return AlertDialog(
       title: const Text('自定义提醒时间'),
       content: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: TextField(
               controller: _ctrl,
               keyboardType: TextInputType.number,
               autofocus: true,
-              decoration: const InputDecoration(
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
+              decoration: InputDecoration(
                 labelText: '分钟数',
                 hintText: '如 30',
+                errorText: _error,
               ),
             ),
           ),
           const SizedBox(width: 8),
-          const Text('分钟'),
+          const Padding(
+            padding: EdgeInsets.only(top: 16),
+            child: Text('分钟'),
+          ),
         ],
       ),
       actions: [
@@ -1894,8 +1967,7 @@ class _CustomRemindDialogState extends State<_CustomRemindDialog> {
           onPressed: () {
             final v = int.tryParse(_ctrl.text.trim());
             if (v == null || v < 1 || v > 10080) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('请输入 1-10080 之间的分钟数')));
+              setState(() => _error = '请输入 1-10080 之间的分钟数');
               return;
             }
             Navigator.pop(context, v);

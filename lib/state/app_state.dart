@@ -9,6 +9,44 @@ import '../services/notification_service.dart';
 import '../services/schedule_share_service.dart';
 import '../utils/ids.dart';
 
+/// 删除课程时留下的位置快照，用于撤销恢复原有顺序。
+class DeletedCourseEntry {
+  final int index;
+  final Course course;
+
+  const DeletedCourseEntry(this.index, this.course);
+}
+
+class DeletedCoursesSnapshot {
+  final List<DeletedCourseEntry> entries;
+
+  const DeletedCoursesSnapshot(this.entries);
+
+  int get count => entries.length;
+}
+
+/// 删除课程表时留下的快照（含随表课程、原顺序与删除前的当前课程表）。
+class DeletedScheduleEntry {
+  final int index;
+  final Schedule schedule;
+
+  const DeletedScheduleEntry(this.index, this.schedule);
+}
+
+class DeletedSchedulesSnapshot {
+  final List<DeletedScheduleEntry> schedules;
+  final List<DeletedCourseEntry> courses;
+  final String? previousActiveScheduleId;
+
+  const DeletedSchedulesSnapshot({
+    required this.schedules,
+    required this.courses,
+    required this.previousActiveScheduleId,
+  });
+
+  int get count => schedules.length;
+}
+
 /// 应用全局状态：课程表、课程、设置，以及所有增删改操作。
 class AppState extends ChangeNotifier {
   List<Schedule> schedules = [];
@@ -100,15 +138,85 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteSchedule(String id) => deleteSchedules([id]);
 
+  Future<DeletedSchedulesSnapshot> deleteScheduleWithUndo(String id) =>
+      deleteSchedulesWithUndo([id]);
+
   /// 批量删除课程表：一并删掉它们的课程，只保存 / 通知一次。
   Future<void> deleteSchedules(Iterable<String> ids) async {
+    await deleteSchedulesWithUndo(ids);
+  }
+
+  /// 批量删除课程表并返回快照，供界面上的「撤销」恢复。
+  Future<DeletedSchedulesSnapshot> deleteSchedulesWithUndo(
+      Iterable<String> ids) async {
     final set = ids.toSet();
-    if (set.isEmpty) return;
-    schedules.removeWhere((e) => set.contains(e.id));
-    courses.removeWhere((c) => set.contains(c.scheduleId));
+    const empty = DeletedSchedulesSnapshot(
+      schedules: [],
+      courses: [],
+      previousActiveScheduleId: null,
+    );
+    if (set.isEmpty) return empty;
+
+    final removedSchedules = <DeletedScheduleEntry>[];
+    for (var i = schedules.length - 1; i >= 0; i--) {
+      if (set.contains(schedules[i].id)) {
+        removedSchedules.add(DeletedScheduleEntry(i, schedules.removeAt(i)));
+      }
+    }
+    if (removedSchedules.isEmpty) return empty;
+    removedSchedules.sort((a, b) => a.index.compareTo(b.index));
+
+    final removedCourses = <DeletedCourseEntry>[];
+    for (var i = courses.length - 1; i >= 0; i--) {
+      if (set.contains(courses[i].scheduleId)) {
+        removedCourses.add(DeletedCourseEntry(i, courses.removeAt(i)));
+      }
+    }
+    removedCourses.sort((a, b) => a.index.compareTo(b.index));
+
+    final previousActive = settings.activeScheduleId;
     if (set.contains(settings.activeScheduleId)) {
       settings.activeScheduleId =
           schedules.isNotEmpty ? schedules.first.id : null;
+    }
+    await _save();
+    notifyListeners();
+    _sync();
+    return DeletedSchedulesSnapshot(
+      schedules: removedSchedules,
+      courses: removedCourses,
+      previousActiveScheduleId: previousActive,
+    );
+  }
+
+  /// 撤销删除课程表：按原位置恢复课程表与随表课程，并恢复删除前的当前课程表。
+  Future<void> restoreSchedules(DeletedSchedulesSnapshot snapshot) async {
+    if (snapshot.schedules.isEmpty) return;
+    final existingScheduleIds = schedules.map((s) => s.id).toSet();
+    final restoredIds = <String>{};
+    for (final e in snapshot.schedules) {
+      if (!existingScheduleIds.add(e.schedule.id)) continue;
+      var i = e.index;
+      if (i < 0) i = 0;
+      if (i > schedules.length) i = schedules.length;
+      schedules.insert(i, e.schedule);
+      restoredIds.add(e.schedule.id);
+    }
+    if (restoredIds.isEmpty) return;
+
+    final existingCourseIds = courses.map((c) => c.uid).toSet();
+    for (final e in snapshot.courses) {
+      if (!restoredIds.contains(e.course.scheduleId)) continue;
+      if (!existingCourseIds.add(e.course.uid)) continue;
+      var i = e.index;
+      if (i < 0) i = 0;
+      if (i > courses.length) i = courses.length;
+      courses.insert(i, e.course);
+    }
+
+    final previous = snapshot.previousActiveScheduleId;
+    if (previous != null && schedules.any((s) => s.id == previous)) {
+      settings.activeScheduleId = previous;
     }
     await _save();
     notifyListeners();
@@ -199,11 +307,47 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteCourse(String uid) => deleteCourses([uid]);
 
+  Future<DeletedCoursesSnapshot> deleteCourseWithUndo(String uid) =>
+      deleteCoursesWithUndo([uid]);
+
   /// 批量删除课程（多选删除用）：只保存、同步一次。
   Future<void> deleteCourses(Iterable<String> uids) async {
+    await deleteCoursesWithUndo(uids);
+  }
+
+  /// 批量删除课程并返回快照，供界面上的「撤销」恢复。
+  Future<DeletedCoursesSnapshot> deleteCoursesWithUndo(
+      Iterable<String> uids) async {
     final set = uids.toSet();
-    if (set.isEmpty) return;
-    courses.removeWhere((c) => set.contains(c.uid));
+    if (set.isEmpty) return const DeletedCoursesSnapshot([]);
+    final removed = <DeletedCourseEntry>[];
+    for (var i = courses.length - 1; i >= 0; i--) {
+      if (set.contains(courses[i].uid)) {
+        removed.add(DeletedCourseEntry(i, courses.removeAt(i)));
+      }
+    }
+    if (removed.isEmpty) return const DeletedCoursesSnapshot([]);
+    removed.sort((a, b) => a.index.compareTo(b.index));
+    await _save();
+    notifyListeners();
+    _sync();
+    return DeletedCoursesSnapshot(removed);
+  }
+
+  /// 撤销删除课程：按原位置恢复。
+  Future<void> restoreCourses(DeletedCoursesSnapshot snapshot) async {
+    if (snapshot.entries.isEmpty) return;
+    final existing = courses.map((c) => c.uid).toSet();
+    var restored = false;
+    for (final e in snapshot.entries) {
+      if (!existing.add(e.course.uid)) continue;
+      var i = e.index;
+      if (i < 0) i = 0;
+      if (i > courses.length) i = courses.length;
+      courses.insert(i, e.course);
+      restored = true;
+    }
+    if (!restored) return;
     await _save();
     notifyListeners();
     _sync();

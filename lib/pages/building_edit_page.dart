@@ -29,6 +29,9 @@ class _BuildingEditPageState extends State<BuildingEditPage> {
   late final TextEditingController _nameCtrl;
   late List<PeriodTime> _ranges;
 
+  /// 楼宇名称的行内校验提示。
+  String? _nameError;
+
   /// 多选删除模式：长按（桌面端右键）某段时间进入。
   bool _selecting = false;
   final Set<PeriodTime> _selected = {};
@@ -73,28 +76,59 @@ class _BuildingEditPageState extends State<BuildingEditPage> {
     if (count == 0) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('删除所选时间段'),
-        content: Text('确定删除所选的 $count 段时间吗？'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: const Text('删除所选时间段'),
+          content: Text(
+            '确定删除所选的 $count 段时间吗？删除后可在底部提示中点击「撤销」恢复。',
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除', style: TextStyle(color: Colors.red)),
-          ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('删除', style: TextStyle(color: Colors.red)),
+            ),
+          ],
+        ),
       ),
     );
     if (ok != true || !mounted) return;
+    final removed = <({int index, PeriodTime range})>[];
+    for (var i = 0; i < _ranges.length; i++) {
+      if (_selected.contains(_ranges[i])) {
+        removed.add((index: i, range: _ranges[i]));
+      }
+    }
     setState(() {
       _ranges.removeWhere(_selected.contains);
       _selecting = false;
       _selected.clear();
     });
-    _snack('已删除 $count 段时间');
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('已删除 $count 段时间'),
+        action: SnackBarAction(
+          label: '撤销',
+          onPressed: () {
+            if (!mounted) return;
+            setState(() {
+              for (final e in removed) {
+                if (_ranges.contains(e.range)) continue;
+                var i = e.index;
+                if (i < 0) i = 0;
+                if (i > _ranges.length) i = _ranges.length;
+                _ranges.insert(i, e.range);
+              }
+            });
+          },
+        ),
+      ));
   }
 
   Future<void> _copyRangesFromOtherBuilding() async {
@@ -133,13 +167,14 @@ class _BuildingEditPageState extends State<BuildingEditPage> {
   }
 
   void _save() {
-    if (_nameCtrl.text.trim().isEmpty) {
-      _snack('请输入楼宇名称');
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) {
+      setState(() => _nameError = '请输入楼宇名称');
       return;
     }
     Navigator.pop(
       context,
-      Building(name: _nameCtrl.text.trim(), periodTimes: _ranges),
+      Building(name: name, periodTimes: _ranges),
     );
   }
 
@@ -190,10 +225,16 @@ class _BuildingEditPageState extends State<BuildingEditPage> {
         children: [
           TextField(
             controller: _nameCtrl,
-            decoration: const InputDecoration(
+            onChanged: (v) {
+              if (_nameError != null && v.trim().isNotEmpty) {
+                setState(() => _nameError = null);
+              }
+            },
+            decoration: InputDecoration(
               labelText: '楼宇名称',
               hintText: '如：第一教学楼',
-              border: OutlineInputBorder(),
+              border: const OutlineInputBorder(),
+              errorText: _nameError,
             ),
           ),
           const SizedBox(height: 20),
@@ -305,6 +346,10 @@ class _PeriodTimeDialogState extends State<_PeriodTimeDialog> {
   late TimeOfDay? _end =
       widget.initial == null ? null : _toTime(widget.initial!.end);
 
+  /// 节次与时间的行内校验提示。
+  String? _periodError;
+  String? _timeError;
+
   static TimeOfDay _toTime(String s) {
     final p = s.split(':');
     return TimeOfDay(
@@ -314,13 +359,12 @@ class _PeriodTimeDialogState extends State<_PeriodTimeDialog> {
   String _fmt(TimeOfDay t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
-  void _snack(String msg) =>
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(msg)));
-
   @override
   Widget build(BuildContext context) {
+    final errorStyle = TextStyle(
+      fontSize: 12,
+      color: Theme.of(context).colorScheme.error,
+    );
     return AlertDialog(
       title: const Text('时间段'),
       content: Column(
@@ -336,7 +380,10 @@ class _PeriodTimeDialogState extends State<_PeriodTimeDialog> {
                   for (var i = 1; i <= widget.maxPeriods; i++)
                     DropdownMenuItem(value: i, child: Text('第$i节')),
                 ],
-                onChanged: (v) => setState(() => _from = v),
+                onChanged: (v) => setState(() {
+                  _from = v;
+                  _periodError = null;
+                }),
               ),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 8),
@@ -349,10 +396,21 @@ class _PeriodTimeDialogState extends State<_PeriodTimeDialog> {
                   for (var i = 1; i <= widget.maxPeriods; i++)
                     DropdownMenuItem(value: i, child: Text('第$i节')),
                 ],
-                onChanged: (v) => setState(() => _to = v),
+                onChanged: (v) => setState(() {
+                  _to = v;
+                  _periodError = null;
+                }),
               ),
             ],
           ),
+          if (_periodError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(_periodError!, style: errorStyle),
+              ),
+            ),
           const SizedBox(height: 12),
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -361,7 +419,12 @@ class _PeriodTimeDialogState extends State<_PeriodTimeDialog> {
             onTap: () async {
               final t = await showClassPathTimePicker(
                   context: context, initialTime: _start ?? const TimeOfDay(hour: 8, minute: 0));
-              if (t != null) setState(() => _start = t);
+              if (t != null) {
+                setState(() {
+                  _start = t;
+                  _timeError = null;
+                });
+              }
             },
           ),
           ListTile(
@@ -371,9 +434,22 @@ class _PeriodTimeDialogState extends State<_PeriodTimeDialog> {
             onTap: () async {
               final t = await showClassPathTimePicker(
                   context: context, initialTime: _end ?? const TimeOfDay(hour: 9, minute: 0));
-              if (t != null) setState(() => _end = t);
+              if (t != null) {
+                setState(() {
+                  _end = t;
+                  _timeError = null;
+                });
+              }
             },
           ),
+          if (_timeError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(_timeError!, style: errorStyle),
+              ),
+            ),
         ],
       ),
       actions: [
@@ -387,21 +463,33 @@ class _PeriodTimeDialogState extends State<_PeriodTimeDialog> {
             final start = _start;
             final end = _end;
             if (from == null || to == null) {
-              _snack('请选择起始与结束节次');
+              setState(() {
+                _periodError = '请选择起始与结束节次';
+                _timeError = null;
+              });
               return;
             }
             if (to < from) {
-              _snack('结束节次不能小于起始节次');
+              setState(() {
+                _periodError = '结束节次不能小于起始节次';
+                _timeError = null;
+              });
               return;
             }
             if (start == null || end == null) {
-              _snack('请设置开始与结束时间');
+              setState(() {
+                _periodError = null;
+                _timeError = '请设置开始与结束时间';
+              });
               return;
             }
             final startMin = start.hour * 60 + start.minute;
             final endMin = end.hour * 60 + end.minute;
             if (endMin <= startMin) {
-              _snack('结束时间需晚于开始时间');
+              setState(() {
+                _periodError = null;
+                _timeError = '结束时间需晚于开始时间';
+              });
               return;
             }
             Navigator.pop(

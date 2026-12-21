@@ -63,28 +63,33 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
     if (ids.isEmpty) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('删除所选课程表'),
-        content: Text(
-          '确定删除所选的 ${ids.length} 张课程表吗？'
-          '其中的课程将一并删除，此操作不可撤销。',
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: const Text('删除所选课程表'),
+          content: Text(
+            '确定删除所选的 ${ids.length} 张课程表吗？'
+            '其中的课程将一并删除，删除后可在底部提示中点击「撤销」恢复。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('删除', style: TextStyle(color: Colors.red)),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除', style: TextStyle(color: Colors.red)),
-          ),
-        ],
       ),
     );
     if (ok != true || !mounted) return;
+    final app = context.read<AppState>();
     setState(() => _deleting = true);
     try {
-      await context.read<AppState>().deleteSchedules(ids);
+      final snapshot = await app.deleteSchedulesWithUndo(ids);
       if (!mounted) return;
       setState(() {
         _deleting = false;
@@ -93,7 +98,15 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
       });
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('已删除 ${ids.length} 张课程表')));
+        ..showSnackBar(SnackBar(
+          content: Text('已删除 ${ids.length} 张课程表'),
+          action: SnackBarAction(
+            label: '撤销',
+            onPressed: () {
+              app.restoreSchedules(snapshot);
+            },
+          ),
+        ));
     } finally {
       if (mounted && _deleting) setState(() => _deleting = false);
     }
@@ -102,7 +115,9 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
+    final theme = Theme.of(context);
     final activeId = app.activeSchedule?.id;
+    final singleSchedule = app.schedules.length == 1;
     final allIds = app.schedules.map((s) => s.id).toList();
     final allSelected = allIds.isNotEmpty && _selected.length == allIds.length;
 
@@ -110,25 +125,45 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
       if (_deleting) return;
       final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('删除课程表'),
-          content: Text('确定删除「$name」吗？该课程表下的所有课程将一并删除。'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消'),
+        barrierDismissible: false,
+        builder: (ctx) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            title: const Text('删除课程表'),
+            content: Text(
+              '确定删除「$name」吗？该课程表下的所有课程将一并删除，'
+              '删除后可在底部提示中点击「撤销」恢复。',
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('删除'),
-            ),
-          ],
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('取消'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('删除', style: TextStyle(color: Colors.red)),
+              ),
+            ],
+          ),
         ),
       );
       if (ok != true || !mounted) return;
       setState(() => _deleting = true);
       try {
-        await app.deleteSchedule(id);
+        final snapshot = await app.deleteScheduleWithUndo(id);
+        if (!mounted) return;
+        setState(() => _deleting = false);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(
+            content: Text('已删除课程表「$name」'),
+            action: SnackBarAction(
+              label: '撤销',
+              onPressed: () {
+                app.restoreSchedules(snapshot);
+              },
+            ),
+          ));
       } finally {
         if (mounted && _deleting) setState(() => _deleting = false);
       }
@@ -261,20 +296,38 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
                                     materialTapTargetSize:
                                         MaterialTapTargetSize.shrinkWrap,
                                   )
-                                : Radio<String>(
-                                    value: s.id,
-                                    groupValue: activeId,
-                                    onChanged: _deleting
-                                        ? null
-                                        : (_) => app.setActiveSchedule(s.id),
-                                  ),
+                                : singleSchedule
+                                    ? Tooltip(
+                                        message: '当前课程表',
+                                        child: SizedBox(
+                                          width: 40,
+                                          height: 40,
+                                          child: Icon(
+                                            Icons.check_circle,
+                                            size: 22,
+                                            color: theme.colorScheme.primary,
+                                            semanticLabel: '当前课程表',
+                                          ),
+                                        ),
+                                      )
+                                    : Radio<String>(
+                                        value: s.id,
+                                        groupValue: activeId,
+                                        onChanged: _deleting
+                                            ? null
+                                            : (_) {
+                                                if (activeId != s.id) {
+                                                  app.setActiveSchedule(s.id);
+                                                }
+                                              },
+                                      ),
                             title: Text(
                               s.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                             subtitle: Text(
-                              '${s.info} · ${app.coursesOf(s.id).length}门课',
+                              '${s.info} · ${app.coursesOf(s.id).length}门课${singleSchedule ? ' · 当前' : ''}',
                               style: const TextStyle(fontSize: 12),
                             ),
                             isThreeLine: false,
@@ -285,13 +338,10 @@ class _ScheduleListPageState extends State<ScheduleListPage> {
                                       _toggle(s.id);
                                       return;
                                     }
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            ScheduleFormPage(schedule: s),
-                                      ),
-                                    );
+                                    // 整行点击切换当前课程表；编辑收进右侧「更多」菜单。
+                                    if (activeId != s.id) {
+                                      app.setActiveSchedule(s.id);
+                                    }
                                   },
                             // 长按即进入多选，省掉一个「多选」按钮。
                             onLongPress: (_selecting || _deleting)
@@ -476,25 +526,33 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
     if (uids.isEmpty) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('删除所选课程'),
-        content: Text('确定删除所选的 ${uids.length} 门课程吗？此操作不可撤销。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: const Text('删除所选课程'),
+          content: Text(
+            '确定删除所选的 ${uids.length} 门课程吗？'
+            '删除后可在底部提示中点击「撤销」恢复。',
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除', style: TextStyle(color: Colors.red)),
-          ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('删除', style: TextStyle(color: Colors.red)),
+            ),
+          ],
+        ),
       ),
     );
     if (ok != true || !mounted) return;
+    final app = context.read<AppState>();
     setState(() => _deleting = true);
     try {
-      await context.read<AppState>().deleteCourses(uids);
+      final snapshot = await app.deleteCoursesWithUndo(uids);
       if (!mounted) return;
       setState(() {
         _deleting = false;
@@ -503,7 +561,15 @@ class _ActiveCoursesPanelState extends State<_ActiveCoursesPanel> {
       });
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('已删除 ${uids.length} 门课程')));
+        ..showSnackBar(SnackBar(
+          content: Text('已删除 ${uids.length} 门课程'),
+          action: SnackBarAction(
+            label: '撤销',
+            onPressed: () {
+              app.restoreCourses(snapshot);
+            },
+          ),
+        ));
     } finally {
       if (mounted && _deleting) setState(() => _deleting = false);
     }

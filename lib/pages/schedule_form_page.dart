@@ -36,6 +36,13 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
   /// 正在保存：锁定保存按钮，防止重复写入。
   bool _saving = false;
 
+  /// 各字段的行内校验提示。
+  String? _nameError;
+  String? _buildingsError;
+  String? _totalWeeksError;
+  String? _firstMondayError;
+  String? _periodsPerDayError;
+
   /// 楼宇多选删除模式：长按（桌面端右键）某个楼宇进入。
   bool _selectingBuildings = false;
   final Set<Building> _selectedBuildings = {};
@@ -122,6 +129,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
         final i = _buildings.indexOf(building);
         if (i >= 0) _buildings[i] = result;
         _dirty = true;
+        _buildingsError = null;
       });
     }
   }
@@ -141,6 +149,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
       setState(() {
         _buildings.add(result);
         _dirty = true;
+        _buildingsError = null;
       });
     }
   }
@@ -179,66 +188,107 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
     if (count == 0) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('删除所选楼宇'),
-        content: Text('确定删除所选的 $count 栋楼宇吗？'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: const Text('删除所选楼宇'),
+          content: Text(
+            '确定删除所选的 $count 栋楼宇吗？删除后可在底部提示中点击「撤销」恢复。',
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除', style: TextStyle(color: Colors.red)),
-          ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('删除', style: TextStyle(color: Colors.red)),
+            ),
+          ],
+        ),
       ),
     );
     if (ok != true || !mounted) return;
+    final removed = <({int index, Building building})>[];
+    for (var i = 0; i < _buildings.length; i++) {
+      if (_selectedBuildings.contains(_buildings[i])) {
+        removed.add((index: i, building: _buildings[i]));
+      }
+    }
     setState(() {
       _buildings.removeWhere(_selectedBuildings.contains);
       _selectedBuildings.clear();
       _selectingBuildings = false;
       _dirty = true;
+      _buildingsError = null;
     });
-    _snack('已删除 $count 栋楼宇');
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('已删除 $count 栋楼宇'),
+        action: SnackBarAction(
+          label: '撤销',
+          onPressed: () {
+            if (!mounted) return;
+            setState(() {
+              for (final e in removed) {
+                if (_buildings.contains(e.building)) continue;
+                var i = e.index;
+                if (i < 0) i = 0;
+                if (i > _buildings.length) i = _buildings.length;
+                _buildings.insert(i, e.building);
+              }
+              _dirty = true;
+              _buildingsError = null;
+            });
+          },
+        ),
+      ));
   }
 
   Future<void> _save() async {
     if (_saving) return;
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _nameError = null;
+      _buildingsError = null;
+      _totalWeeksError = null;
+      _firstMondayError = null;
+      _periodsPerDayError = null;
+    });
     try {
       final name = _nameCtrl.text.trim();
-    if (name.isEmpty) {
-      _snack('请输入课程表名称');
-      return;
-    }
-    if (_buildings.isEmpty) {
-      _snack('请至少添加一个楼宇');
-      return;
-    }
-    for (final b in _buildings) {
-      if (b.name.trim().isEmpty) {
-        _snack('楼宇名称不能为空');
+      if (name.isEmpty) {
+        setState(() => _nameError = '请输入课程表名称');
         return;
       }
-    }
-    final totalWeeks = _totalWeeks;
-    final firstMonday = _firstMonday;
-    final periodsPerDay = _periodsPerDay;
-    if (totalWeeks == null) {
-      _snack('请选择总周数');
-      return;
-    }
-    if (firstMonday == null) {
-      _snack('请选择第一周周一的日期');
-      return;
-    }
-    if (periodsPerDay == null) {
-      _snack('请设置一日总节数');
-      return;
-    }
-    final app = context.read<AppState>();
+      if (_buildings.isEmpty) {
+        setState(() => _buildingsError = '请至少添加一个楼宇');
+        return;
+      }
+      for (final b in _buildings) {
+        if (b.name.trim().isEmpty) {
+          setState(() => _buildingsError = '楼宇名称不能为空');
+          return;
+        }
+      }
+      final totalWeeks = _totalWeeks;
+      final firstMonday = _firstMonday;
+      final periodsPerDay = _periodsPerDay;
+      if (totalWeeks == null) {
+        setState(() => _totalWeeksError = '请选择总周数');
+        return;
+      }
+      if (firstMonday == null) {
+        setState(() => _firstMondayError = '请选择第一周周一的日期');
+        return;
+      }
+      if (periodsPerDay == null) {
+        setState(() => _periodsPerDayError = '请设置一日总节数');
+        return;
+      }
+      final app = context.read<AppState>();
     // 调休安排只保留落在本课程表时间范围内的项（第一周周一起 总周数*7 天内）。
     final reschedules = _reschedules
         .where((r) {
@@ -321,10 +371,16 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
         children: [
           TextField(
             controller: _nameCtrl,
-            decoration: const InputDecoration(
+            onChanged: (v) {
+              if (_nameError != null && v.trim().isNotEmpty) {
+                setState(() => _nameError = null);
+              }
+            },
+            decoration: InputDecoration(
               labelText: '课程表名称 *',
               hintText: '如：2026年春季学期',
-              border: OutlineInputBorder(),
+              border: const OutlineInputBorder(),
+              errorText: _nameError,
             ),
           ),
           const SizedBox(height: 16),
@@ -333,9 +389,11 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
             value: _totalWeeks,
             min: 1,
             max: 53,
+            errorText: _totalWeeksError,
             onChanged: (v) {
               setState(() {
                 _totalWeeks = v;
+                _totalWeeksError = null;
                 _dirty = true;
               });
               _refreshHolidays();
@@ -346,8 +404,10 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
             value: _periodsPerDay,
             min: 1,
             max: 20,
+            errorText: _periodsPerDayError,
             onChanged: (v) => setState(() {
               _periodsPerDay = v;
+              _periodsPerDayError = null;
               _dirty = true;
               // 餐后节数超出新范围时重置为「不设置」。
               if (_lunchAfter > v) _lunchAfter = 0;
@@ -382,12 +442,21 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
               if (d != null) {
                 setState(() {
                   _firstMonday = ScheduleMath.dateOnly(d);
+                  _firstMondayError = null;
                   _dirty = true;
                 });
                 _refreshHolidays();
               }
             },
           ),
+          if (_firstMondayError != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                _firstMondayError!,
+                style: TextStyle(fontSize: 12, color: theme.colorScheme.error),
+              ),
+            ),
           const Divider(height: 32),
           Row(
             children: [
@@ -451,7 +520,15 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
               ],
             ],
           ),
-          if (_buildings.isEmpty)
+          if (_buildingsError != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                _buildingsError!,
+                style: TextStyle(fontSize: 12, color: theme.colorScheme.error),
+              ),
+            ),
+          if (_buildings.isEmpty && _buildingsError == null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
@@ -837,6 +914,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
     setState(() {
       _buildings = schedule.buildings.map((b) => b.copy()).toList();
       _dirty = true;
+      _buildingsError = null;
     });
   }
 
@@ -911,6 +989,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
         }
       }
       _dirty = true;
+      _buildingsError = null;
     });
     _snack(
       skipped == 0
@@ -956,6 +1035,7 @@ class _NumberStepperTile extends StatefulWidget {
     required this.min,
     required this.max,
     required this.onChanged,
+    this.errorText,
   });
 
   final String label;
@@ -963,6 +1043,7 @@ class _NumberStepperTile extends StatefulWidget {
   final int min;
   final int max;
   final ValueChanged<int> onChanged;
+  final String? errorText;
 
   @override
   State<_NumberStepperTile> createState() => _NumberStepperTileState();
@@ -1024,56 +1105,75 @@ class _NumberStepperTileState extends State<_NumberStepperTile> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final value = widget.value;
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(widget.label, style: const TextStyle(fontSize: 14)),
-        const Spacer(),
-        IconButton(
-          icon: const Icon(Icons.remove_circle_outline),
-          onPressed: value != null && value > widget.min
-              ? () => widget.onChanged(value - 1)
-              : null,
-        ),
-        SizedBox(
-          width: 56,
-          child: TextField(
-            controller: _ctrl,
-            focusNode: _focus,
-            textAlign: TextAlign.center,
-            keyboardType: TextInputType.number,
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              _RangeIntFormatter(min: widget.min, max: widget.max),
-            ],
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            decoration: InputDecoration(
-              isDense: true,
-              filled: true,
-              fillColor: theme.colorScheme.surfaceContainerHighest,
-              hintText: '未设置',
-              hintStyle: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.normal,
-                color: theme.colorScheme.outline,
-              ),
-              contentPadding: const EdgeInsets.symmetric(vertical: 8),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide.none,
+        Row(
+          children: [
+            Text(widget.label, style: const TextStyle(fontSize: 14)),
+            const Spacer(),
+            IconButton(
+              icon: const Icon(Icons.remove_circle_outline),
+              onPressed: value != null && value > widget.min
+                  ? () => widget.onChanged(value - 1)
+                  : null,
+            ),
+            SizedBox(
+              width: 56,
+              child: TextField(
+                controller: _ctrl,
+                focusNode: _focus,
+                textAlign: TextAlign.center,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  _RangeIntFormatter(min: widget.min, max: widget.max),
+                ],
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: true,
+                  fillColor: theme.colorScheme.surfaceContainerHighest,
+                  hintText: '未设置',
+                  hintStyle: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.normal,
+                    color: theme.colorScheme.outline,
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+                onChanged: _onChanged,
+                onSubmitted: (_) => _normalize(),
               ),
             ),
-            onChanged: _onChanged,
-            onSubmitted: (_) => _normalize(),
+            IconButton(
+              icon: const Icon(Icons.add_circle_outline),
+              onPressed: value != null && value < widget.max
+                  ? () => widget.onChanged(value + 1)
+                  : value == null
+                      ? () => widget.onChanged(widget.min)
+                      : null,
+            ),
+          ],
+        ),
+        if (widget.errorText != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                widget.errorText!,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ),
           ),
-        ),
-        IconButton(
-          icon: const Icon(Icons.add_circle_outline),
-          onPressed: value != null && value < widget.max
-              ? () => widget.onChanged(value + 1)
-              : value == null
-                  ? () => widget.onChanged(widget.min)
-                  : null,
-        ),
       ],
     );
   }

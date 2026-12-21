@@ -27,24 +27,45 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
     if (_deleting) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('删除课程'),
-        content: Text('确定删除课程「${c.name}」吗？'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('删除')),
-        ],
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: const Text('删除课程'),
+          content: Text(
+            '确定删除课程「${c.name}」吗？删除后可在底部提示中点击「撤销」恢复。',
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('取消')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('删除', style: TextStyle(color: Colors.red))),
+          ],
+        ),
       ),
     );
     if (ok != true || !mounted) return;
+    final app = context.read<AppState>();
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => _deleting = true);
     try {
-      await context.read<AppState>().deleteCourse(c.uid);
-      if (mounted) Navigator.pop(context);
+      final snapshot = await app.deleteCourseWithUndo(c.uid);
+      if (!mounted) return;
+      setState(() => _deleting = false);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text('已删除课程「${c.name}」'),
+          action: SnackBarAction(
+            label: '撤销',
+            onPressed: () {
+              app.restoreCourses(snapshot);
+            },
+          ),
+        ));
+      Navigator.pop(context);
     } finally {
       if (mounted && _deleting) setState(() => _deleting = false);
     }
