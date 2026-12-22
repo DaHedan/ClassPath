@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'pages/home_page.dart';
 import 'services/notification_service.dart';
 import 'state/app_state.dart';
+import 'theme/app_form.dart';
 import 'theme/app_typography.dart';
 
 /// 当前《用户协议》版本号。
@@ -72,6 +73,26 @@ ThemeData _buildAppTheme(Brightness brightness) {
       subtitleTextStyle: base.bodySmall?.copyWith(
         fontSize: AppTypography.caption,
         color: colorScheme.onSurfaceVariant,
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: colorScheme.surfaceContainerHighest,
+      contentPadding:
+          const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: kFieldBorder,
+      enabledBorder: kFieldBorder,
+      disabledBorder: kFieldBorder,
+      focusedBorder: appFieldBorder(colorScheme.primary),
+      errorBorder: appFieldBorder(colorScheme.error),
+      focusedErrorBorder: appFieldBorder(colorScheme.error),
+      hintStyle: TextStyle(
+        fontSize: AppTypography.body,
+        color: colorScheme.onSurfaceVariant.withValues(alpha: 0.65),
+      ),
+      errorStyle: TextStyle(
+        fontSize: AppTypography.caption,
+        color: colorScheme.error,
       ),
     ),
     cardTheme: const CardThemeData(

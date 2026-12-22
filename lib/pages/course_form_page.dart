@@ -11,6 +11,7 @@ import '../state/app_state.dart';
 import '../widgets/search_select.dart';
 import '../widgets/time_dial_picker.dart';
 import 'timetable_image_import_page.dart';
+import '../theme/app_form.dart';
 import '../theme/app_typography.dart';
 
 /// 楼宇选择器选项：值为楼宇下标，[includeUnset] 时 -1 表示不设置。
@@ -659,61 +660,55 @@ class _CourseFormPageState extends State<CourseFormPage> {
             children: [
               SizedBox(
                 width: 88,
-                child: TextField(
-                  controller: _idCtrl,
-                  keyboardType: TextInputType.number,
-                  onChanged: (v) {
-                    _courseId = v.trim();
-                    if (_idError != null) {
-                      setState(() => _idError = null);
-                    }
-                  },
-                  decoration: InputDecoration(
-                    labelText: '编号',
-                    border: const ShapedInputBorder(
-  shape: RoundedSuperellipseBorder(
-    borderRadius: BorderRadius.all(Radius.circular(4)),
-  ),
-),
-                    errorText: _idError,
-                    errorMaxLines: 2,
+                child: AppFormField(
+                  label: '编号',
+                  child: TextField(
+                    controller: _idCtrl,
+                    keyboardType: TextInputType.number,
+                    onChanged: (v) {
+                      _courseId = v.trim();
+                      if (_idError != null) {
+                        setState(() => _idError = null);
+                      }
+                    },
+                    decoration: appFieldDecoration(
+                      context,
+                      errorText: _idError,
+                      errorMaxLines: 2,
+                    ),
                   ),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: TextField(
-                  controller: _nameCtrl,
-                  onChanged: (v) {
-                    if (_nameError != null && v.trim().isNotEmpty) {
-                      setState(() => _nameError = null);
-                    }
-                  },
-                  decoration: InputDecoration(
-                    labelText: '课程名称 *',
-                    hintText: '如：高等数学',
-                    border: const ShapedInputBorder(
-  shape: RoundedSuperellipseBorder(
-    borderRadius: BorderRadius.all(Radius.circular(4)),
-  ),
-),
-                    errorText: _nameError,
+                child: AppFormField(
+                  label: '课程名称 *',
+                  child: TextField(
+                    controller: _nameCtrl,
+                    onChanged: (v) {
+                      if (_nameError != null && v.trim().isNotEmpty) {
+                        setState(() => _nameError = null);
+                      }
+                    },
+                    decoration: appFieldDecoration(
+                      context,
+                      hintText: '如：高等数学',
+                      errorText: _nameError,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 16),
-          TextField(
-            controller: _teacherCtrl,
-            decoration: const InputDecoration(
-              labelText: '教师（选填）',
-              hintText: '如：张老师',
-              border: ShapedInputBorder(
-  shape: RoundedSuperellipseBorder(
-    borderRadius: BorderRadius.all(Radius.circular(4)),
-  ),
-),
+          AppFormField(
+            label: '教师（选填）',
+            child: TextField(
+              controller: _teacherCtrl,
+              decoration: appFieldDecoration(
+                context,
+                hintText: '如：张老师',
+              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -762,16 +757,14 @@ class _CourseFormPageState extends State<CourseFormPage> {
                 }),
               ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _roomCtrl,
-              decoration: const InputDecoration(
-                labelText: '房号 / 教室（选填）',
-                hintText: '如：A101',
-                border: ShapedInputBorder(
-  shape: RoundedSuperellipseBorder(
-    borderRadius: BorderRadius.all(Radius.circular(4)),
-  ),
-),
+            AppFormField(
+              label: '房号 / 教室（选填）',
+              child: TextField(
+                controller: _roomCtrl,
+                decoration: appFieldDecoration(
+                  context,
+                  hintText: '如：A101',
+                ),
               ),
             ),
           ],
@@ -830,6 +823,7 @@ class _CourseFormPageState extends State<CourseFormPage> {
               style: const TextStyle(fontSize: AppTypography.body, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(
                 child: SearchSelectField<int>(
@@ -843,12 +837,15 @@ class _CourseFormPageState extends State<CourseFormPage> {
                 ),
               ),
               const SizedBox(width: 8),
-              Tooltip(
-                message: '自定义提醒时间',
-                child: TextButton.icon(
-                  onPressed: _pickCustomRemind,
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text('自定义'),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Tooltip(
+                  message: '自定义提醒时间',
+                  child: TextButton.icon(
+                    onPressed: _pickCustomRemind,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text('自定义'),
+                  ),
                 ),
               ),
             ],
@@ -921,27 +918,19 @@ class _CourseFormPageState extends State<CourseFormPage> {
               ),
             ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _examLocationCtrl,
-            decoration: const InputDecoration(
-              labelText: '考试地点（选填）',
-              border: ShapedInputBorder(
-  shape: RoundedSuperellipseBorder(
-    borderRadius: BorderRadius.all(Radius.circular(4)),
-  ),
-),
+          AppFormField(
+            label: '考试地点（选填）',
+            child: TextField(
+              controller: _examLocationCtrl,
+              decoration: appFieldDecoration(context),
             ),
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _examSeatCtrl,
-            decoration: const InputDecoration(
-              labelText: '座位号（选填）',
-              border: ShapedInputBorder(
-  shape: RoundedSuperellipseBorder(
-    borderRadius: BorderRadius.all(Radius.circular(4)),
-  ),
-),
+          AppFormField(
+            label: '座位号（选填）',
+            child: TextField(
+              controller: _examSeatCtrl,
+              decoration: appFieldDecoration(context),
             ),
           ),
           if (_examDate != null ||
@@ -966,17 +955,12 @@ class _CourseFormPageState extends State<CourseFormPage> {
             ),
           const Divider(height: 32),
           // 备注
-          TextField(
-            controller: _noteCtrl,
-            maxLines: 3,
-            decoration: const InputDecoration(
-              labelText: '备注（选填）',
-              border: ShapedInputBorder(
-  shape: RoundedSuperellipseBorder(
-    borderRadius: BorderRadius.all(Radius.circular(4)),
-  ),
-),
-              alignLabelWithHint: true,
+          AppFormField(
+            label: '备注（选填）',
+            child: TextField(
+              controller: _noteCtrl,
+              maxLines: 3,
+              decoration: appFieldDecoration(context),
             ),
           ),
           const SizedBox(height: 8),
@@ -1530,27 +1514,37 @@ class _ClassTimeDialogState extends State<_ClassTimeDialog> {
                     },
                   ),
                 const SizedBox(height: 12),
-                TextField(
-                  controller: _roomCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '房号 / 教室（选填）',
-                    border: ShapedInputBorder(
-  shape: RoundedSuperellipseBorder(
-    borderRadius: BorderRadius.all(Radius.circular(4)),
-  ),
-),
+                AppFormField(
+                  label: '房号 / 教室（选填）',
+                  child: TextField(
+                    controller: _roomCtrl,
+                    decoration: appFieldDecoration(context),
                   ),
                 ),
                 const SizedBox(height: 12),
               ],
-              DropdownButtonFormField<int>(
-                initialValue: _weekday,
-                decoration: const InputDecoration(labelText: '星期几'),
-                items: [
-                  for (var w = 1; w <= 7; w++)
-                    DropdownMenuItem(value: w, child: Text(_weekdayNames[w - 1])),
-                ],
-                onChanged: (v) => setState(() => _weekday = v ?? 1),
+              AppFormField(
+                label: '星期几',
+                child: DropdownButtonFormField<int>(
+                  initialValue: _weekday,
+                  isExpanded: true,
+                  decoration: appFieldDecoration(
+                    context,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 4,
+                    ),
+                  ),
+                  items: [
+                    for (var w = 1; w <= 7; w++)
+                      DropdownMenuItem(
+                        value: w,
+                        child: Text(_weekdayNames[w - 1]),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => _weekday = v ?? 1),
+                ),
               ),
               const SizedBox(height: 12),
               // 节次段：按所选楼宇的时间段提供，可多选（如同时选第1-2节、第5-6节）。
@@ -2071,30 +2065,33 @@ class _CustomRemindDialogState extends State<_CustomRemindDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('自定义提醒时间'),
-      content: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _ctrl,
-              keyboardType: TextInputType.number,
-              autofocus: true,
-              onChanged: (_) {
-                if (_error != null) setState(() => _error = null);
-              },
-              decoration: InputDecoration(
-                labelText: '分钟数',
-                hintText: '如 30',
-                errorText: _error,
+      content: AppFormField(
+        label: '分钟数',
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _ctrl,
+                keyboardType: TextInputType.number,
+                autofocus: true,
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
+                decoration: appFieldDecoration(
+                  context,
+                  hintText: '如 30',
+                  errorText: _error,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          const Padding(
-            padding: EdgeInsets.only(top: 16),
-            child: Text('分钟'),
-          ),
-        ],
+            const SizedBox(width: 8),
+            const Padding(
+              padding: EdgeInsets.only(top: 14),
+              child: Text('分钟'),
+            ),
+          ],
+        ),
       ),
       actions: [
         TextButton(

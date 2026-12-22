@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_form.dart';
 import '../theme/app_typography.dart';
 
 /// 一个可选项：值 + 展示文字。
@@ -9,12 +10,6 @@ const int kSearchSelectThreshold = 10;
 
 /// 选项列表区域的最大高度（逻辑像素）。
 const double kSearchSelectMaxHeight = 264;
-
-const RoundedSuperellipseBorder _selectShape = RoundedSuperellipseBorder(
-  borderRadius: BorderRadius.all(Radius.circular(4)),
-);
-
-const ShapedInputBorder _selectBorder = ShapedInputBorder(shape: _selectShape);
 
 /// 弹出可搜索的单项选择对话框。
 ///
@@ -93,9 +88,12 @@ class _SearchSelectDialogState<T> extends State<_SearchSelectDialog<T>> {
               TextField(
                 controller: _searchCtrl,
                 autofocus: true,
-                decoration: InputDecoration(
+                decoration: appFieldDecoration(
+                  context,
                   isDense: true,
                   hintText: widget.searchHint,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   prefixIcon: const Icon(Icons.search, size: 20),
                   suffixIcon: _query.isEmpty
                       ? null
@@ -107,7 +105,6 @@ class _SearchSelectDialogState<T> extends State<_SearchSelectDialog<T>> {
                             setState(() => _query = '');
                           },
                         ),
-                  border: _selectBorder,
                 ),
                 onChanged: (v) => setState(() => _query = v),
               ),
@@ -211,36 +208,57 @@ class SearchSelectField<T> extends StatelessWidget {
     final theme = Theme.of(context);
     final selectedLabel = _selectedLabel;
     final hasSelection = selectedLabel != null;
-    return InkWell(
-      customBorder: _selectShape,
-      onTap: () => _open(context),
-      child: InputDecorator(
-        isEmpty: !hasSelection,
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hasSelection ? null : hintText,
-          isDense: dense,
-          contentPadding: EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: dense ? 8 : 12,
+    final hintColor =
+        theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.65);
+    final field = Material(
+      color: theme.colorScheme.surfaceContainerHighest,
+      shape: kFieldShape,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        customBorder: kFieldShape,
+        onTap: () => _open(context),
+        child: InputDecorator(
+          isEmpty: !hasSelection,
+          decoration: InputDecoration(
+            hintText: hasSelection ? null : hintText,
+            hintStyle: TextStyle(
+              fontSize: AppTypography.body,
+              color: hintColor,
+            ),
+            isDense: dense,
+            contentPadding: EdgeInsets.only(
+              left: 14,
+              right: 6,
+              top: dense ? 10 : 14,
+              bottom: dense ? 10 : 14,
+            ),
+            suffixIcon: Icon(
+              Icons.arrow_drop_down,
+              size: 22,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            suffixIconConstraints:
+                const BoxConstraints(minWidth: 36, minHeight: 36),
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            errorBorder: InputBorder.none,
+            focusedErrorBorder: InputBorder.none,
+            filled: false,
           ),
-          suffixIcon: const Icon(Icons.arrow_drop_down, size: 22),
-          suffixIconConstraints:
-              const BoxConstraints(minWidth: 32, minHeight: 32),
-          border: _selectBorder,
-        ),
-        child: Text(
-          selectedLabel ?? '',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: dense ? AppTypography.body : null,
-            color: hasSelection
-                ? theme.colorScheme.onSurface
-                : theme.colorScheme.outline,
+          child: Text(
+            selectedLabel ?? '',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: hasSelection
+                  ? theme.colorScheme.onSurface
+                  : hintColor,
+            ),
           ),
         ),
       ),
     );
+    return AppFormField(label: label, child: field);
   }
 }

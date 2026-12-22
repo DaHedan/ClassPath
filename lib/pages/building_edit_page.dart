@@ -4,6 +4,7 @@ import '../models/schedule.dart';
 import '../widgets/search_select.dart';
 import '../widgets/time_dial_picker.dart';
 import '../widgets/undo_snack_bar.dart';
+import '../theme/app_form.dart';
 import '../theme/app_typography.dart';
 
 /// 楼宇编辑页：设置楼宇名称与节次时间段，支持从其他楼宇复制时间段。
@@ -224,22 +225,20 @@ class _BuildingEditPageState extends State<BuildingEditPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          TextField(
-            controller: _nameCtrl,
-            onChanged: (v) {
-              if (_nameError != null && v.trim().isNotEmpty) {
-                setState(() => _nameError = null);
-              }
-            },
-            decoration: InputDecoration(
-              labelText: '楼宇名称',
-              hintText: '如：第一教学楼',
-              border: const ShapedInputBorder(
-                shape: RoundedSuperellipseBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(4)),
-                ),
+          AppFormField(
+            label: '楼宇名称',
+            child: TextField(
+              controller: _nameCtrl,
+              onChanged: (v) {
+                if (_nameError != null && v.trim().isNotEmpty) {
+                  setState(() => _nameError = null);
+                }
+              },
+              decoration: appFieldDecoration(
+                context,
+                hintText: '如：第一教学楼',
+                errorText: _nameError,
               ),
-              errorText: _nameError,
             ),
           ),
           const SizedBox(height: 20),

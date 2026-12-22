@@ -10,6 +10,7 @@ import '../widgets/search_select.dart';
 import '../widgets/undo_snack_bar.dart';
 import 'building_edit_page.dart';
 import 'buildings_share_page.dart';
+import '../theme/app_form.dart';
 import '../theme/app_typography.dart';
 
 /// 课程表表单页：名称、总周数、第一周周一日期、一日总节数、
@@ -370,22 +371,20 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          TextField(
-            controller: _nameCtrl,
-            onChanged: (v) {
-              if (_nameError != null && v.trim().isNotEmpty) {
-                setState(() => _nameError = null);
-              }
-            },
-            decoration: InputDecoration(
-              labelText: '课程表名称 *',
-              hintText: '如：2026年春季学期',
-              border: const ShapedInputBorder(
-  shape: RoundedSuperellipseBorder(
-    borderRadius: BorderRadius.all(Radius.circular(4)),
-  ),
-),
-              errorText: _nameError,
+          AppFormField(
+            label: '课程表名称 *',
+            child: TextField(
+              controller: _nameCtrl,
+              onChanged: (v) {
+                if (_nameError != null && v.trim().isNotEmpty) {
+                  setState(() => _nameError = null);
+                }
+              },
+              decoration: appFieldDecoration(
+                context,
+                hintText: '如：2026年春季学期',
+                errorText: _nameError,
+              ),
             ),
           ),
           const SizedBox(height: 16),
