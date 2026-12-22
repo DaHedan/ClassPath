@@ -48,7 +48,7 @@ class _WeekPickerDialog extends StatelessWidget {
           ),
           itemCount: totalWeeks,
           // 自定义格子：撑满网格单元，所有格子统一为方形；
-          // 点击哪个周就直接切换并关闭，没有确定/回到本周按钮。
+          // 点击哪个周就直接切换并关闭，没有确定/回到本周按钮，保留取消。
           itemBuilder: (context, index) {
             final week = index + 1;
             final isToday = week == todayWeek;
@@ -111,6 +111,12 @@ class _WeekPickerDialog extends StatelessWidget {
           },
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+      ],
     );
   }
 }

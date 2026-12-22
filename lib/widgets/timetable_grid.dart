@@ -1165,7 +1165,8 @@ class _TimetableGridState extends State<TimetableGrid>
         child: header,
       );
     }
-    // 非当天（虚化的邻天）标题：点击直接翻到那一天，与卡片点击一致。
+    // 非当天（虚化的邻天）标题：点击直接翻到那一天，与卡片点击一致；
+    // 居中的当天标题：点击打开日期选择窗口，选中后跳到对应日期。
     if (d.abs() > 0.001) {
       header = _TapSurface(
         borderRadius: BorderRadius.vertical(
@@ -1175,6 +1176,16 @@ class _TimetableGridState extends State<TimetableGrid>
             '切换到${ScheduleMath.weekdayName(w)} ${ScheduleMath.formatMd(ScheduleMath.dateOf(headerWeek, w, widget.schedule))}',
         onTap: () => _animatePageTo((w - 1).toDouble()),
         child: IgnorePointer(child: header),
+      );
+    } else {
+      header = _TapSurface(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(16 * _scale),
+        ),
+        semanticLabel:
+            '选择日期，当前${ScheduleMath.weekdayName(w)} ${ScheduleMath.formatMd(ScheduleMath.dateOf(headerWeek, w, widget.schedule))}',
+        onTap: _pickDate,
+        child: header,
       );
     }
     header = Padding(
@@ -1443,6 +1454,58 @@ class _TimetableGridState extends State<TimetableGrid>
   }
 
   // ---- 聚焦视图：横向翻页（拖动 + 动画） ----
+
+  /// 打开日期选择窗口：限定在当前课程表的日期范围内，选中后跳到对应周和星期。
+  Future<void> _pickDate() async {
+    if (_weekSwitching) return;
+    final currentPage = _pageValue.round().clamp(0, 6);
+    final initialDate = ScheduleMath.dateOf(
+      widget.week,
+      currentPage + 1,
+      widget.schedule,
+    );
+    final firstDate = ScheduleMath.dateOf(1, 1, widget.schedule);
+    final lastDate = ScheduleMath.dateOf(
+      widget.schedule.totalWeeks,
+      7,
+      widget.schedule,
+    );
+    final picked = await showDialog<DateTime>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('选择日期'),
+        content: SizedBox(
+          width: 320,
+          child: CalendarDatePicker(
+            initialDate: initialDate,
+            firstDate: firstDate,
+            lastDate: lastDate,
+            onDateChanged: (date) => Navigator.pop(dialogContext, date),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || picked == null || _weekSwitching) return;
+    final targetWeek = ScheduleMath.weekNumberOf(widget.schedule, picked);
+    final targetPage = (picked.weekday - 1).toDouble();
+    if (targetWeek == widget.week) {
+      _animatePageTo(targetPage);
+      return;
+    }
+    if (widget.onWeekChange == null) return;
+    _startWeekSwitch(
+      newWeek: targetWeek,
+      dir: targetWeek < widget.week ? 1 : -1,
+      velocityX: 0,
+      landPage: targetPage,
+    );
+  }
 
   void _onPageDragStart(DragStartDetails d) {
     // 按住时立刻停掉上一段吸附动画，避免动画与拖拽互相拉扯。
