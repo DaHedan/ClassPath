@@ -291,13 +291,15 @@ class ScheduleShareService {
   static const int _qrMaxBytes = 2950;
 
   /// 静态二维码允许的最大载荷长度；超过后拆成多帧动态二维码。
-  static const int qrStaticMaxLength = 2400;
+  /// 控制在约 101 个模块以内，避免二维码过密导致摄像头识别变慢。
+  static const int qrStaticMaxLength = 900;
 
   /// 动态二维码每一帧携带的载荷字符数（加上帧头后仍可轻松编码）。
-  static const int qrFrameChunkSize = 1000;
+  /// 单帧约 93 个模块，比更大的分块更容易被摄像头快速识别。
+  static const int qrFrameChunkSize = 700;
 
   /// 动态二维码每帧停留时长（毫秒）。
-  static const int qrFrameDurationMs = 800;
+  static const int qrFrameDurationMs = 450;
 
   static const String _dynamicPrefix = 'classpath:dy1:';
 
@@ -776,23 +778,34 @@ class ScheduleShareService {
     return result;
   }
 
-  /// 分享卡片与二维码的统一渲染参数：二维码逻辑尺寸 [qrRenderSize]、
-  /// 静区 [qrQuiet]，均以 [qrScale] 倍分辨率输出。
+  /// 二维码的统一渲染参数：逻辑尺寸 [qrRenderSize]、静区 [qrQuiet]。
+  /// 页面展示以 [qrScale] 倍分辨率输出；分享卡片以 [shareCardScale] 倍输出，
+  /// 让卡片尺寸保持在 1000 像素以内，避免微信等应用提示“图片过大”。
   static const double qrRenderSize = 260;
   static const double qrQuiet = 20;
   static const int qrScale = 3;
+  static const int shareCardScale = 2;
 
-  /// 离屏绘制分享卡片的底图（不含二维码），返回 PNG 与二维码贴图位置。
+  /// 生成分享卡片用的二维码 PNG（按 [shareCardScale] 输出）。
+  static List<Uint8List>? renderShareCardQrPngs(List<String> payloads) =>
+      renderQrPngs(
+        payloads,
+        size: qrRenderSize,
+        quiet: qrQuiet,
+        scale: shareCardScale,
+      );
+
+  /// 离屏绘制分享卡片的底图（不含二维码），返回 PNG 与二维码留白区域。
   ///
-  /// 文字 / 图标用 Flutter Canvas 绘制、按 [qrScale] 倍输出；二维码区域
-  /// 留白，由调用方把 image 库绘制的二维码原像素合成进去。
-  static Future<({Uint8List png, int qrX, int qrY})?>
-      _renderShareCardBase({
+  /// 文字 / 图标用 Flutter Canvas 绘制、按 [shareCardScale] 倍输出；二维码
+  /// 区域留白，由调用方把 image 库绘制的二维码原像素居中合成进去。
+  static Future<
+      ({Uint8List png, int qrX, int qrY, int qrArea})?> _renderShareCardBase({
     required String title,
     required String subtitle,
     required String tip,
   }) async {
-    final scale = qrScale.toDouble();
+    final scale = shareCardScale.toDouble();
     const w = 380.0;
     const pad = 16.0;
     const iconSize = 18.0;
@@ -925,13 +938,37 @@ class ScheduleShareService {
       png: cardPng,
       qrX: (qrX * scale).round(),
       qrY: (qrY * scale).round(),
+      qrArea: (qrArea * scale).round(),
     );
+  }
+
+  /// 把二维码图片按比例缩放到留白区域内（正常尺寸不会触发缩放）。
+  static img.Image _fitQrToArea(img.Image qr, int area) {
+    final longest = qr.width > qr.height ? qr.width : qr.height;
+    if (longest <= area) return qr;
+    final ratio = area / longest;
+    return img.copyResize(
+      qr,
+      width: (qr.width * ratio).floor().clamp(1, area),
+      height: (qr.height * ratio).floor().clamp(1, area),
+    );
+  }
+
+  /// 将二维码居中合成到分享卡片的留白区域。
+  static void _compositeQr(
+    img.Image target,
+    img.Image qr,
+    ({Uint8List png, int qrX, int qrY, int qrArea}) layout,
+  ) {
+    final fitted = _fitQrToArea(qr, layout.qrArea);
+    final dstX = layout.qrX + ((layout.qrArea - fitted.width) / 2).round();
+    final dstY = layout.qrY + ((layout.qrArea - fitted.height) / 2).round();
+    img.compositeImage(target, fitted, dstX: dstX, dstY: dstY);
   }
 
   /// 离屏绘制「分享卡片」PNG：顶部课途图标 + 名称，中部二维码，底部提示。
   ///
-  /// [qrPng] 必须是 [renderQrPng] / [renderQrPngs] 在
-  /// `size: qrRenderSize, quiet: qrQuiet, scale: qrScale` 下的输出。
+  /// [qrPng] 由 [renderShareCardQrPngs] 生成（[shareCardScale] 倍输出）。
   /// 绘制失败返回 null。
   static Future<Uint8List?> renderShareCardPng({
     required Uint8List qrPng,
@@ -949,27 +986,22 @@ class ScheduleShareService {
     if (layout == null) return null;
     final base = img.decodeImage(layout.png);
     if (base == null) return null;
-    img.compositeImage(
-      base,
-      qrDecoded,
-      dstX: layout.qrX,
-      dstY: layout.qrY,
-    );
+    _compositeQr(base, qrDecoded, layout);
     return img.encodePng(base);
   }
 
   /// 离屏绘制动态「分享卡片」GIF：版式与 [renderShareCardPng] 一致，
   /// 中部二维码逐帧切换并无限循环播放。
   ///
-  /// [qrPngs] 必须是 [renderQrPngs] 在 `size: qrRenderSize, quiet: qrQuiet,
-  /// scale: qrScale` 下的输出，尺寸统一。所有帧共用同一套调色板，
-  /// 避免文字和图标在二维码切换时闪烁。绘制失败返回 null。
+  /// [qrPngs] 由 [renderShareCardQrPngs] 生成（[shareCardScale] 倍输出），
+  /// 尺寸统一。所有帧共用同一套调色板，避免文字和图标在二维码切换时闪烁。
+  /// 绘制失败返回 null。
   static Future<Uint8List?> renderShareCardGif({
     required List<Uint8List> qrPngs,
     required String title,
     required String subtitle,
     required String tip,
-    int frameDurationMs = 800,
+    int frameDurationMs = qrFrameDurationMs,
   }) async {
     if (qrPngs.isEmpty) return null;
     final qrImages = <img.Image>[];
@@ -989,7 +1021,7 @@ class ScheduleShareService {
 
     // 用第一帧建立统一调色板（含二维码纯黑纯白与文字/图标颜色）。
     final first = base.clone();
-    img.compositeImage(first, qrImages.first, dstX: layout.qrX, dstY: layout.qrY);
+    _compositeQr(first, qrImages.first, layout);
     final quantizer = img.OctreeQuantizer(first, numberOfColors: 64);
     final delayCs = (frameDurationMs / 10).round().clamp(2, 65535);
     final encoder = img.GifEncoder(
@@ -999,12 +1031,7 @@ class ScheduleShareService {
     );
     for (final qrImage in qrImages) {
       final frame = base.clone();
-      img.compositeImage(
-        frame,
-        qrImage,
-        dstX: layout.qrX,
-        dstY: layout.qrY,
-      );
+      _compositeQr(frame, qrImage, layout);
       final indexed = img.ditherImage(
         frame,
         quantizer: quantizer,

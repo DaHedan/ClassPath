@@ -240,16 +240,15 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
     final code = _qrCode;
     if (code == null) return null;
 
-    // 二维码用 image 库绘制（整数像素模块，zxing 易解；含白底静区），
-    // 与页面展示用的是同一张图。
-    final qrPngs = await _renderQrPngs(code.frames);
+    // 分享卡片单独按分享尺寸渲染二维码（页面展示仍用高清版）。
+    final qrPngs = ScheduleShareService.renderShareCardQrPngs(code.frames);
     if (qrPngs == null) return null;
     if (code.isDynamic) {
       return ScheduleShareService.renderShareCardGif(
         qrPngs: qrPngs,
         title: widget.schedule.name,
         subtitle: '共 ${widget.schedule.totalWeeks} 周',
-        tip: '用课途扫码，停留几秒',
+        tip: '用课途扫一扫，即可导入',
         frameDurationMs: ScheduleShareService.qrFrameDurationMs,
       );
     }

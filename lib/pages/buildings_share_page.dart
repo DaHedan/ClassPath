@@ -102,9 +102,9 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
     _qrCode = code;
     _qrFrames = ScheduleShareService.renderQrPngs(
           code.frames,
-          size: 260,
-          quiet: 20,
-          scale: 3,
+          size: ScheduleShareService.qrRenderSize,
+          quiet: ScheduleShareService.qrQuiet,
+          scale: ScheduleShareService.qrScale,
         ) ??
         [];
     _frameIndex = 0;
@@ -220,25 +220,28 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
     final code = _qrCode;
     if (code == null || _qrFrames.isEmpty) return;
     setState(() => _busy = true);
-    Uint8List card;
+    Uint8List card = _qrFrames.first;
     try {
-      if (code.isDynamic) {
-        card = await ScheduleShareService.renderShareCardGif(
-              qrPngs: _qrFrames,
-              title: _shareTitle,
-              subtitle: '共 ${_effectiveBuildings.length} 栋楼宇',
-              tip: '用课途扫码，停留几秒',
-              frameDurationMs: ScheduleShareService.qrFrameDurationMs,
-            ) ??
-            _qrFrames.first;
-      } else {
-        card = await ScheduleShareService.renderShareCardPng(
-              qrPng: _qrFrames.first,
-              title: _shareTitle,
-              subtitle: '共 ${_effectiveBuildings.length} 栋楼宇',
-              tip: '扫一扫，导入楼宇配置',
-            ) ??
-            _qrFrames.first;
+      final shareQrPngs = ScheduleShareService.renderShareCardQrPngs(code.frames);
+      if (shareQrPngs != null) {
+        if (code.isDynamic) {
+          card = await ScheduleShareService.renderShareCardGif(
+                qrPngs: shareQrPngs,
+                title: _shareTitle,
+                subtitle: '共 ${_effectiveBuildings.length} 栋楼宇',
+                tip: '用课途扫一扫，即可导入',
+                frameDurationMs: ScheduleShareService.qrFrameDurationMs,
+              ) ??
+              card;
+        } else {
+          card = await ScheduleShareService.renderShareCardPng(
+                qrPng: shareQrPngs.first,
+                title: _shareTitle,
+                subtitle: '共 ${_effectiveBuildings.length} 栋楼宇',
+                tip: '扫一扫，导入楼宇配置',
+              ) ??
+              card;
+        }
       }
     } finally {
       if (mounted) setState(() => _busy = false);
