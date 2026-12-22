@@ -7,6 +7,7 @@ import '../models/course.dart';
 import '../models/schedule.dart';
 import '../services/schedule_math.dart';
 import '../state/app_state.dart';
+import '../widgets/countdown_panel.dart';
 import '../widgets/timetable_grid.dart';
 import '../widgets/week_picker_dialog.dart';
 import 'course_detail_page.dart';
@@ -181,9 +182,19 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openCourse(Course course, ClassTime time) async {
+    final app = context.read<AppState>();
+    final schedule = app.schedules
+            .where((s) => s.id == course.scheduleId)
+            .firstOrNull ??
+        app.activeSchedule;
     final action = await showDialog<_CourseDialogAction>(
       context: context,
-      builder: (_) => _CourseInfoDialog(course: course, time: time),
+      builder: (_) => _CourseInfoDialog(
+        course: course,
+        time: time,
+        schedule: schedule,
+        holidays: app.holidays,
+      ),
     );
     if (!mounted || action == null) return;
     if (action == _CourseDialogAction.detail) {
@@ -193,11 +204,6 @@ class _HomePageState extends State<HomePage> {
       );
       return;
     }
-    final app = context.read<AppState>();
-    final schedule = app.schedules
-            .where((s) => s.id == course.scheduleId)
-            .firstOrNull ??
-        app.activeSchedule;
     if (schedule == null) return;
     Navigator.push(
       context,
@@ -973,6 +979,12 @@ class _ExamInfoDialog extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
+              if (exam.date != null) ...[
+                LiveCountdownPanel(
+                  compute: (now) => buildExamCountdownData(exam, now),
+                ),
+                const SizedBox(height: 8),
+              ],
               if (exam.date != null)
                 _InfoRow(
                   icon: Icons.calendar_today_outlined,
@@ -1018,8 +1030,15 @@ enum _CourseDialogAction { detail, edit }
 class _CourseInfoDialog extends StatelessWidget {
   final Course course;
   final ClassTime time;
+  final Schedule? schedule;
+  final Map<String, bool> holidays;
 
-  const _CourseInfoDialog({required this.course, required this.time});
+  const _CourseInfoDialog({
+    required this.course,
+    required this.time,
+    this.schedule,
+    this.holidays = const {},
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1087,6 +1106,17 @@ class _CourseInfoDialog extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
+              if (schedule != null) ...[
+                LiveCountdownPanel(
+                  compute: (now) => buildCourseCountdownData(
+                    course,
+                    schedule!,
+                    holidays,
+                    now,
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
               if (teacher.isNotEmpty)
                 _InfoRow(
                   icon: Icons.person_outline,
