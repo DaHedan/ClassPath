@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:typed_data';
@@ -53,10 +54,12 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
   /// 楼宇 JSON 与二维码：二维码与数据文件共用同一份数据
   /// （导出模式下由「分享内容」选项决定内容）。
   String _json = '';
-  String? _payload;
+  QrShareCode? _qrCode;
 
-  /// 待导出的二维码图片（导入模式或内容过大时为 null）。
-  Uint8List? _qrPng;
+  /// 页面展示 / 导出的二维码帧；多帧时循环播放并导出 GIF。
+  List<Uint8List> _qrFrames = [];
+  int _frameIndex = 0;
+  Timer? _frameTimer;
 
   /// 正在导出/导入：锁定按钮与列表入口，防止重复触发。
   bool _busy = false;
@@ -77,19 +80,50 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
     if (!widget.importMode) _rebuild();
   }
 
+  @override
+  void dispose() {
+    _frameTimer?.cancel();
+    super.dispose();
+  }
+
   /// 按当前选项重新生成 json / 二维码（不触发重建，调用方负责 setState）。
   void _rebuild() {
     final json = BuildingsSharePackage(_effectiveBuildings).toJson();
     _json = ScheduleShareService.encodeJson(json);
-    _payload = ScheduleShareService.qrPayloadOf(json);
-    _qrPng = _payload == null
-        ? null
-        : ScheduleShareService.renderQrPng(
-            _payload!,
-            size: 260,
-            quiet: 20,
-            scale: 3,
-          );
+    if (_effectiveBuildings.isEmpty) {
+      _qrCode = null;
+      _qrFrames = [];
+      _frameIndex = 0;
+      _frameTimer?.cancel();
+      _frameTimer = null;
+      return;
+    }
+    final code = ScheduleShareService.qrShareCodeOf(json);
+    _qrCode = code;
+    _qrFrames = ScheduleShareService.renderQrPngs(
+          code.frames,
+          size: 260,
+          quiet: 20,
+          scale: 3,
+        ) ??
+        [];
+    _frameIndex = 0;
+    _restartFrameTimer();
+  }
+
+  void _restartFrameTimer() {
+    _frameTimer?.cancel();
+    _frameTimer = null;
+    if (_qrFrames.length <= 1) return;
+    _frameTimer = Timer.periodic(
+      Duration(milliseconds: ScheduleShareService.qrFrameDurationMs),
+      (_) {
+        if (!mounted || _qrFrames.length <= 1) return;
+        setState(() {
+          _frameIndex = (_frameIndex + 1) % _qrFrames.length;
+        });
+      },
+    );
   }
 
   /// 当前选项下真正要分享的楼宇；未勾选任何楼宇时为空。
@@ -136,8 +170,20 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
   String get _jsonName =>
       widget.title.isEmpty ? '楼宇.json' : '${widget.title}_楼宇.json';
 
-  String get _qrName =>
-      widget.title.isEmpty ? '楼宇二维码.png' : '${widget.title}_楼宇二维码.png';
+  /// 动态二维码（数据超过单张静态二维码容量）时输出 GIF。
+  bool get _isDynamicQr => _qrCode?.isDynamic ?? false;
+
+  String get _qrName => _isDynamicQr
+      ? (widget.title.isEmpty ? '楼宇动态二维码.gif' : '${widget.title}_楼宇动态二维码.gif')
+      : (widget.title.isEmpty ? '楼宇二维码.png' : '${widget.title}_楼宇二维码.png');
+
+  String get _qrMime => _isDynamicQr ? 'image/gif' : 'image/png';
+
+  String get _qrButtonLabel {
+    if (_busy) return '处理中…';
+    if (_isMobile) return _isDynamicQr ? '分享动态二维码' : '分享二维码';
+    return _isDynamicQr ? '保存动态二维码' : '保存二维码图片';
+  }
 
   // ================= 导出 =================
 
@@ -165,24 +211,35 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
     );
   }
 
-  /// 二维码图片：手机端弹分享面板，桌面端另存为 PNG。
+  /// 二维码图片：静态为 PNG、动态为 GIF；手机端弹分享面板，桌面端另存为。
   ///
   /// 与课程表分享一致：导出的不是裸二维码，而是带名称/提示的分享卡片
   /// （页面展示仍用纯二维码，方便直接扫）。
   Future<void> _exportQr() async {
     if (_busy) return;
-    final png = _qrPng;
-    if (png == null) return;
+    final code = _qrCode;
+    if (code == null || _qrFrames.isEmpty) return;
     setState(() => _busy = true);
     Uint8List card;
     try {
-      card = await ScheduleShareService.renderShareCardPng(
-            qrPng: png,
-            title: _shareTitle,
-            subtitle: '共 ${_effectiveBuildings.length} 栋楼宇',
-            tip: '扫一扫，导入楼宇配置',
-          ) ??
-          png;
+      if (code.isDynamic) {
+        card = await ScheduleShareService.renderShareCardGif(
+              qrPngs: _qrFrames,
+              title: _shareTitle,
+              subtitle: '共 ${_effectiveBuildings.length} 栋楼宇',
+              tip: '用课途扫码，停留几秒',
+              frameDurationMs: ScheduleShareService.qrFrameDurationMs,
+            ) ??
+            _qrFrames.first;
+      } else {
+        card = await ScheduleShareService.renderShareCardPng(
+              qrPng: _qrFrames.first,
+              title: _shareTitle,
+              subtitle: '共 ${_effectiveBuildings.length} 栋楼宇',
+              tip: '扫一扫，导入楼宇配置',
+            ) ??
+            _qrFrames.first;
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -204,9 +261,9 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
       type: ShareContentType.image,
       bytes: card,
       fileName: _qrName,
-      mimeType: 'image/png',
+      mimeType: _qrMime,
       onMore: () =>
-          _runBusy(() => _shareViaSystem(card, 'image/png', _qrName)),
+          _runBusy(() => _shareViaSystem(card, _qrMime, _qrName)),
       onSave: () => _runBusy(saveImage),
     );
   }
@@ -275,9 +332,9 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
 
   Future<void> _pickQrImage() => _runBusy(() async {
         final result = await FilePicker.platform.pickFiles(
-          dialogTitle: '选择包含二维码的图片',
+          dialogTitle: '选择包含二维码的图片或 GIF',
           type: FileType.custom,
-          allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'],
+          allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'],
           withData: true,
         );
         final bytes = result?.files.single.bytes;
@@ -286,7 +343,7 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
             await ScheduleShareService.qrContentFromImageBytes(bytes);
         if (!mounted) return;
         if (content == null) {
-          _snack('未从图片中识别到二维码');
+          _snack('未从图片中识别到完整的二维码');
           return;
         }
         _acceptJson(ScheduleShareService.decodePayloadToJson(content));
@@ -335,7 +392,7 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
   List<Widget> _exportChildren(BuildContext context) {
     final theme = Theme.of(context);
     final hasSelection = _selected.isNotEmpty;
-    final qrUsable = hasSelection && _payload != null && _qrPng != null;
+    final qrUsable = hasSelection && _qrCode != null && _qrFrames.isNotEmpty;
     return [
       // 楼宇信息
       Card(
@@ -401,7 +458,7 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Text(
-                    '楼宇较多，无法生成二维码。\n'
+                    '无法生成二维码。\n'
                     '请使用下方「${_isMobile ? '分享数据文件' : '保存数据文件'}」导出。',
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -410,7 +467,7 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
                     ),
                   ),
                 )
-              else
+              else ...[
                 Center(
                   child: Container(
                     padding: const EdgeInsets.all(12),
@@ -420,9 +477,34 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
                         borderRadius: BorderRadius.all(Radius.circular(12)),
                       ),
                     ),
-                    child: Image.memory(_qrPng!, width: 240, height: 240),
+                    child: Image.memory(
+                      _qrFrames[_frameIndex % _qrFrames.length],
+                      width: 240,
+                      height: 240,
+                      gaplessPlayback: true,
+                    ),
                   ),
                 ),
+                if (_isDynamicQr) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    '动态二维码 ${(_frameIndex % _qrCode!.frameCount) + 1}/${_qrCode!.frameCount}',
+                    style: TextStyle(
+                      fontSize: AppTypography.caption,
+                      color: theme.colorScheme.outline,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '请用另一台设备的课途扫码，保持画面对准',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: AppTypography.caption,
+                      color: theme.colorScheme.outline,
+                    ),
+                  ),
+                ],
+              ],
             ],
           ),
         ),
@@ -447,9 +529,7 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
             : Icon(
                 _isMobile ? Icons.qr_code_2_outlined : Icons.image_outlined,
               ),
-        label: Text(_busy
-            ? '处理中…'
-            : (_isMobile ? '分享二维码' : '保存二维码图片')),
+        label: Text(_qrButtonLabel),
       ),
       const SizedBox(height: 12),
       Text(
@@ -475,7 +555,7 @@ class _BuildingsSharePageState extends State<BuildingsSharePage> {
         context,
         icon: Icons.image_outlined,
         title: '从图片识别',
-        subtitle: '选择包含楼宇二维码的图片',
+        subtitle: '选择包含楼宇二维码的图片或 GIF',
         onTap: _pickQrImage,
       ),
       _tile(

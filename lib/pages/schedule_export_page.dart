@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:typed_data';
@@ -14,7 +15,7 @@ import '../theme/app_typography.dart';
 /// 导出课程表：展示二维码。
 ///
 /// - 手机端：通过系统分享面板把 .json 课程表 / 二维码图片发送到其它应用；
-/// - 桌面端：保存为 .json 文件，二维码图片也可保存为 PNG。
+/// - 桌面端：保存为 .json 文件，二维码为 PNG（数据过长时为动态 GIF）。
 ///
 /// 二维码内容与文件格式均为统一的 JSON（结构在各端一致），
 /// 内容过长时二维码会自动压缩编码。
@@ -38,15 +39,18 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
 
   /// 当前选项下实际导出的数据。
   late String _json;
-  String? _payload;
+  QrShareCode? _qrCode;
   bool _compressed = false;
 
   /// 当前选项下实际导出的课程数。
   int _courseCount = 0;
 
-  /// 页面展示的二维码：与导出/分享的图片同源（离屏渲染），
-  /// 保证"软件里看到的"和"保存出去的"完全一致。
-  Uint8List? _displayQrPng;
+  /// 页面展示的二维码帧：与导出/分享的图片同源（离屏渲染），
+  /// 保证"软件里看到的"和"保存出去的"完全一致。多帧时循环播放。
+  List<Uint8List> _displayQrFrames = [];
+  int _displayFrameIndex = 0;
+  Timer? _frameTimer;
+  int _qrLoadToken = 0;
 
   /// 正在保存/分享：锁定按钮，防止重复触发。
   bool _busy = false;
@@ -69,6 +73,12 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _openOptions());
   }
 
+  @override
+  void dispose() {
+    _frameTimer?.cancel();
+    super.dispose();
+  }
+
   /// 按当前分享内容选项重新生成导出数据。
   void _rebuildPayload() {
     final pkg = ScheduleShareService.filtered(
@@ -77,8 +87,8 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
       _options,
     );
     _json = ScheduleShareService.encode(pkg.schedule, pkg.courses);
-    _payload = ScheduleShareService.qrPayload(pkg.schedule, pkg.courses);
-    _compressed = _payload?.startsWith(compressedMagic) ?? false;
+    _qrCode = ScheduleShareService.qrShareCode(pkg.schedule, pkg.courses);
+    _compressed = _qrCode?.payload.startsWith(compressedMagic) ?? false;
     _courseCount = pkg.courses.length;
   }
 
@@ -96,7 +106,10 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
     setState(() {
       _options = result;
       _rebuildPayload();
-      _displayQrPng = null;
+      _displayQrFrames = [];
+      _displayFrameIndex = 0;
+      _frameTimer?.cancel();
+      _frameTimer = null;
     });
     _loadDisplayQr();
   }
@@ -118,10 +131,40 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
   }
 
   Future<void> _loadDisplayQr() async {
-    final payload = _payload;
-    if (payload == null) return;
-    final png = await _renderQrPng(payload);
-    if (mounted) setState(() => _displayQrPng = png);
+    final token = ++_qrLoadToken;
+    final code = _qrCode;
+    if (code == null) {
+      if (mounted) {
+        setState(() {
+          _displayQrFrames = [];
+          _displayFrameIndex = 0;
+        });
+      }
+      return;
+    }
+    final frames = await _renderQrPngs(code.frames);
+    if (!mounted || token != _qrLoadToken) return;
+    setState(() {
+      _displayQrFrames = frames ?? [];
+      _displayFrameIndex = 0;
+    });
+    _restartFrameTimer();
+  }
+
+  void _restartFrameTimer() {
+    _frameTimer?.cancel();
+    _frameTimer = null;
+    if (_displayQrFrames.length <= 1) return;
+    _frameTimer = Timer.periodic(
+      Duration(milliseconds: ScheduleShareService.qrFrameDurationMs),
+      (_) {
+        if (!mounted || _displayQrFrames.length <= 1) return;
+        setState(() {
+          _displayFrameIndex =
+              (_displayFrameIndex + 1) % _displayQrFrames.length;
+        });
+      },
+    );
   }
 
   String get _fileName => '${widget.schedule.name}_课表.json';
@@ -129,23 +172,34 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
   /// 手机端走系统分享面板；桌面端保持保存文件。
   bool get _isMobile => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
-  /// 二维码 payload 长度上限。内容过长时强行编码会得到超高密度二维码，
-  /// 相册等静态识别困难，渲染也可能出错，此时只提供文件导出。
-  static const int _qrMaxLen = 2400;
+  /// 动态二维码（数据超过单张静态二维码容量）时输出 GIF。
+  bool get _isDynamicQr => _qrCode?.isDynamic ?? false;
 
-  /// 当前课程表是否适合用二维码承载。
-  bool get _qrUsable => _payload != null && _payload!.length <= _qrMaxLen;
+  /// 当前课程表是否可以二维码承载。
+  bool get _qrUsable => _qrCode != null;
+
+  String get _imageName => _isDynamicQr
+      ? '${widget.schedule.name}_课表动态二维码.gif'
+      : '${widget.schedule.name}_课表二维码.png';
+
+  String get _imageMime => _isDynamicQr ? 'image/gif' : 'image/png';
+
+  String get _imageButtonLabel {
+    if (_busy) return '处理中…';
+    if (_isMobile) return _isDynamicQr ? '分享动态二维码' : '分享二维码';
+    return _isDynamicQr ? '保存动态二维码' : '保存二维码图片';
+  }
 
   /// 导出二维码的渲染参数（逻辑像素，最终以 _qrScale 倍分辨率输出）。
   static const double _qrRenderSize = 260;
   static const double _qrQuiet = 20;
   static const int _qrScale = 3;
 
-  /// 渲染一张纯二维码图（白底 + 静区），供页面展示，保证页面与导出的
+  /// 渲染纯二维码图（白底 + 静区），供页面展示，保证页面与导出的
   /// 二维码同源一致。用 image 库绘制（整数像素模块，zxing 易解）。
-  Future<Uint8List?> _renderQrPng(String payload) async {
-    return ScheduleShareService.renderQrPng(
-      payload,
+  Future<List<Uint8List>?> _renderQrPngs(List<String> payloads) async {
+    return ScheduleShareService.renderQrPngs(
+      payloads,
       size: _qrRenderSize,
       quiet: _qrQuiet,
       scale: _qrScale,
@@ -179,19 +233,28 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
         );
       });
 
-  /// 离屏绘制完整分享卡片（软件图标 + 软件名 + 课程表名称 + 二维码 + 提示），
-  /// 以 3 倍分辨率绘制后输出 PNG 字节，不依赖 widget 渲染。
-  /// 绘制逻辑在 [ScheduleShareService.renderShareCardPng]，与楼宇分享同款。
-  Future<Uint8List?> _renderShareCardPng() async {
-    final payload = _payload;
-    if (payload == null) return null;
+  /// 离屏绘制完整分享卡片（软件图标 + 软件名 + 课程表名称 + 二维码 + 提示）：
+  /// 静态二维码输出 PNG，动态二维码输出循环播放的 GIF。
+  /// 绘制逻辑在 [ScheduleShareService]，与楼宇分享同款。
+  Future<Uint8List?> _renderShareCardImage() async {
+    final code = _qrCode;
+    if (code == null) return null;
 
     // 二维码用 image 库绘制（整数像素模块，zxing 易解；含白底静区），
     // 与页面展示用的是同一张图。
-    final qrPng = await _renderQrPng(payload);
-    if (qrPng == null) return null;
+    final qrPngs = await _renderQrPngs(code.frames);
+    if (qrPngs == null) return null;
+    if (code.isDynamic) {
+      return ScheduleShareService.renderShareCardGif(
+        qrPngs: qrPngs,
+        title: widget.schedule.name,
+        subtitle: '共 ${widget.schedule.totalWeeks} 周',
+        tip: '用课途扫码，停留几秒',
+        frameDurationMs: ScheduleShareService.qrFrameDurationMs,
+      );
+    }
     return ScheduleShareService.renderShareCardPng(
-      qrPng: qrPng,
+      qrPng: qrPngs.first,
       title: widget.schedule.name,
       subtitle: '共 ${widget.schedule.totalWeeks} 周',
       tip: '扫一扫，导入课程表',
@@ -199,13 +262,10 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
   }
 
   Future<void> _saveImage() => _runBusy(() async {
-        final bytes = await _renderShareCardPng();
+        final bytes = await _renderShareCardImage();
         if (bytes == null || !mounted) return;
         // 手机端存进相册，桌面端另存为。
-        final msg = await saveImageBytes(
-          bytes: bytes,
-          fileName: '${widget.schedule.name}_课表二维码.png',
-        );
+        final msg = await saveImageBytes(bytes: bytes, fileName: _imageName);
         if (msg.isNotEmpty && mounted) _showSnack(msg);
       });
 
@@ -230,7 +290,7 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
     setState(() => _busy = true);
     Uint8List? bytes;
     try {
-      bytes = await _renderShareCardPng();
+      bytes = await _renderShareCardImage();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -240,23 +300,25 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
       title: widget.schedule.name,
       type: ShareContentType.image,
       bytes: bytes,
-      fileName: '${widget.schedule.name}_课表二维码.png',
-      mimeType: 'image/png',
+      fileName: _imageName,
+      mimeType: _imageMime,
       onMore: _shareImage,
       onSave: _saveImage,
     );
   }
 
-  /// 把二维码 PNG 通过系统分享面板发送。
+  /// 把二维码图片通过系统分享面板发送。
   Future<void> _shareImage() => _runBusy(() async {
-        final bytes = await _renderShareCardPng();
+        final bytes = await _renderShareCardImage();
         if (bytes == null || !mounted) return;
         final box = context.findRenderObject() as RenderBox?;
         await shareBytesToSystem(
           bytes: bytes,
-          fileName: '${widget.schedule.name}_课表二维码.png',
-          mimeType: 'image/png',
-          text: '课途课程表二维码：${widget.schedule.name}',
+          fileName: _imageName,
+          mimeType: _imageMime,
+          text: _isDynamicQr
+              ? '课途课程表动态二维码：${widget.schedule.name}'
+              : '课途课程表二维码：${widget.schedule.name}',
           sharePositionOrigin:
               box == null ? null : box.localToGlobal(Offset.zero) & box.size,
         );
@@ -327,7 +389,7 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Text(
-                        '课程表内容过多，无法生成二维码。\n'
+                        '无法生成二维码。\n'
                         '请使用下方「${_isMobile ? '分享数据文件' : '保存数据文件'}」导出。',
                         textAlign: TextAlign.center,
                         style: TextStyle(
@@ -338,7 +400,7 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
                     )
                   else ...[
                     // 页面显示离屏渲染的纯二维码图，与保存/分享出去的
-                    // 图片同源；加载完成前显示占位。
+                    // 图片同源；加载完成前显示占位。多帧时循环切换。
                     Center(
                       child: Container(
                         padding: const EdgeInsets.all(12),
@@ -348,7 +410,7 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
                             borderRadius: BorderRadius.all(Radius.circular(12)),
                           ),
                         ),
-                        child: _displayQrPng == null
+                        child: _displayQrFrames.isEmpty
                             ? const SizedBox(
                                 width: 240,
                                 height: 240,
@@ -359,14 +421,33 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
                                 ),
                               )
                             : Image.memory(
-                                _displayQrPng!,
+                                _displayQrFrames[
+                                    _displayFrameIndex % _displayQrFrames.length],
                                 width: 240,
                                 height: 240,
                                 gaplessPlayback: true,
                               ),
                       ),
                     ),
-                    if (_compressed) ...[
+                    if (_isDynamicQr) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        '动态二维码 ${(_displayFrameIndex % _qrCode!.frameCount) + 1}/${_qrCode!.frameCount}',
+                        style: TextStyle(
+                          fontSize: AppTypography.caption,
+                          color: theme.colorScheme.outline,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '请用另一台设备的课途扫码，保持画面对准',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: AppTypography.caption,
+                          color: theme.colorScheme.outline,
+                        ),
+                      ),
+                    ] else if (_compressed) ...[
                       const SizedBox(height: 12),
                       Text(
                         '二维码已自动精简，可正常使用',
@@ -405,9 +486,7 @@ class _ScheduleExportPageState extends State<ScheduleExportPage> {
                 : Icon(
                     _isMobile ? Icons.qr_code_2_outlined : Icons.image_outlined,
                   ),
-            label: Text(_busy
-                ? '处理中…'
-                : (_isMobile ? '分享二维码' : '保存二维码图片')),
+            label: Text(_imageButtonLabel),
           ),
           const SizedBox(height: 12),
           Text(

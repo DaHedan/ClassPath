@@ -10,7 +10,7 @@ import '../state/app_state.dart';
 import 'qr_scan_page.dart';
 import '../theme/app_typography.dart';
 
-/// 导入课程表：从 .json 文件 / 二维码图片 / 摄像头扫码导入。
+/// 导入课程表：从 .json 文件 / 二维码图片（含动态 GIF）/ 摄像头扫码导入。
 ///
 /// 数据格式在各端（Windows / Android / iOS / Web）完全一致，
 /// 因此可以在任意一端导出，另一端导入。
@@ -69,9 +69,9 @@ class _ScheduleImportPageState extends State<ScheduleImportPage> {
   /// 从包含二维码的图片导入（桌面端解码图片）。
   Future<void> _pickQrImage() => _runBusy(() async {
         final result = await FilePicker.platform.pickFiles(
-          dialogTitle: '选择包含课程表二维码的图片',
+          dialogTitle: '选择包含课程表二维码的图片或 GIF',
           type: FileType.custom,
-          allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'],
+          allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'],
           withData: true,
         );
         if (result == null || !mounted) return;
@@ -82,7 +82,7 @@ class _ScheduleImportPageState extends State<ScheduleImportPage> {
             await ScheduleShareService.qrContentFromImageBytes(bytes);
         if (!mounted) return;
         if (content == null) {
-          _showSnack('图片中未识别到有效的二维码');
+          _showSnack('图片中未识别到完整的二维码');
           return;
         }
         final pkg = ScheduleShareService.decodeQrPayload(content);
@@ -190,7 +190,7 @@ class _ScheduleImportPageState extends State<ScheduleImportPage> {
             _option(
               icon: Icons.image_outlined,
               title: '从二维码图片导入',
-              subtitle: '选择一张包含课程表二维码的图片',
+              subtitle: '选择课程表二维码图片或动态 GIF',
               onTap: _pickQrImage,
             ),
           if (_isMobile)

@@ -76,10 +76,14 @@ Future<String> saveImageBytes({
   required String fileName,
 }) async {
   final isMobile = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+  final lower = fileName.toLowerCase();
+  final ext = lower.endsWith('.gif')
+      ? 'gif'
+      : (lower.endsWith('.png') ? 'png' : null);
   if (isMobile) {
-    // gal 要求名字不带扩展名。
-    final name = fileName.toLowerCase().endsWith('.png')
-        ? fileName.substring(0, fileName.length - 4)
+    // gal 要求名字不带扩展名，扩展名由图片内容自动判断。
+    final name = ext != null
+        ? fileName.substring(0, fileName.length - 1 - ext.length)
         : fileName;
     try {
       if (!await Gal.hasAccess()) await Gal.requestAccess();
@@ -94,7 +98,7 @@ Future<String> saveImageBytes({
   final path = await saveBytesToDisk(
     bytes: bytes,
     fileName: fileName,
-    allowedExtensions: ['png'],
+    allowedExtensions: [ext ?? 'png'],
     dialogTitle: '保存$fileName',
   );
   return path == null ? '' : '已保存到 $path';

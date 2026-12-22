@@ -44,6 +44,70 @@ class ScheduleSharePackage {
 /// 压缩载荷的前缀，用于解码时区分「原始 JSON」与「gzip 压缩的数据」。
 const String compressedMagic = 'classpath:gz:';
 
+/// 二维码分享内容：单帧为静态二维码，多帧为需要循环播放的动态二维码。
+class QrShareCode {
+  /// 完整的二维码载荷（gzip + base64）。
+  final String payload;
+
+  /// 逐帧扫描内容；静态时只有 [payload] 一帧。
+  final List<String> frames;
+
+  const QrShareCode({required this.payload, required this.frames});
+
+  bool get isDynamic => frames.length > 1;
+  int get frameCount => frames.length;
+}
+
+/// 动态二维码收集器：连续扫到同一批次的全部帧后拼回完整载荷。
+///
+/// 重复帧会被忽略；切换到另一张动态二维码（批次或总帧数变化）时自动重来。
+class DynamicQrCollector {
+  String? _batchId;
+  int _total = 0;
+  final Map<int, String> _chunks = {};
+  bool _complete = false;
+  String? _assembled;
+
+  String? get batchId => _batchId;
+  int get total => _total;
+  int get received => _chunks.length;
+  bool get isComplete => _complete;
+  String? get assembled => _assembled;
+
+  /// 加入一帧动态二维码，返回已集齐并拼好的完整载荷；未集齐返回 null。
+  String? add(String raw) {
+    final f = ScheduleShareService.parseDynamicFrame(raw);
+    if (f == null) return null;
+    if (_batchId != f.batchId || _total != f.total) {
+      _batchId = f.batchId;
+      _total = f.total;
+      _chunks.clear();
+      _complete = false;
+      _assembled = null;
+    }
+    _chunks.putIfAbsent(f.index, () => f.chunk);
+    if (!_complete && _chunks.length == _total) {
+      final sb = StringBuffer();
+      for (var i = 0; i < _total; i++) {
+        final chunk = _chunks[i];
+        if (chunk == null) return null;
+        sb.write(chunk);
+      }
+      _assembled = sb.toString();
+      _complete = true;
+    }
+    return _assembled;
+  }
+
+  void reset() {
+    _batchId = null;
+    _total = 0;
+    _chunks.clear();
+    _complete = false;
+    _assembled = null;
+  }
+}
+
 /// 楼宇配置分享包：把「学校楼宇」（名称 + 各楼节次时间段）单独导出/导入，
 /// 便于同一学校的不同课程表之间复用，或分享给同学。
 class BuildingsSharePackage {
@@ -226,21 +290,92 @@ class ScheduleShareService {
   /// 数据位约 2956 字节），再预留模式/长度等头部开销，取 2950。
   static const int _qrMaxBytes = 2950;
 
-  /// 生成二维码内容：紧凑 JSON 与 gzip 压缩后 base64 取较短者，
-  /// 尽量降低二维码版本密度、提高静态识别成功率；超出容量返回 null。
+  /// 静态二维码允许的最大载荷长度；超过后拆成多帧动态二维码。
+  static const int qrStaticMaxLength = 2400;
+
+  /// 动态二维码每一帧携带的载荷字符数（加上帧头后仍可轻松编码）。
+  static const int qrFrameChunkSize = 1000;
+
+  /// 动态二维码每帧停留时长（毫秒）。
+  static const int qrFrameDurationMs = 800;
+
+  static const String _dynamicPrefix = 'classpath:dy1:';
+
+  /// 生成二维码内容（旧接口）：仅返回不超过单张二维码容量的载荷。
   static String? qrPayload(Schedule schedule, List<Course> courses) =>
       qrPayloadOf(_compact(schedule, courses));
 
-  /// 生成任意课途 JSON 的二维码内容。
-  ///
-  /// 一律输出 gzip + base64（纯 ASCII）：扫码读取端（zxing）在没有 ECI 时
-  /// 会自己猜字符集，直接放 UTF-8 原文会让中文被猜错、读成乱码，
-  /// 因此不做「与原文取短」的优化。超出二维码容量返回 null。
+  /// 生成任意课途 JSON 的二维码载荷：一律 gzip + base64（纯 ASCII），
+  /// 避免扫码端在没有 ECI 时把中文猜成乱码；超出静态二维码容量返回 null。
   static String? qrPayloadOf(Map<String, dynamic> json) {
-    final rawBytes = utf8.encode(jsonEncode(json));
-    final compressed =
-        '$compressedMagic${base64Encode(GZipEncoder().encodeBytes(Uint8List.fromList(rawBytes), level: 9))}';
+    final compressed = compressedPayloadOf(json);
     return compressed.length <= _qrMaxBytes ? compressed : null;
+  }
+
+  /// 把任意课途 JSON 压缩编码为二维码载荷（gzip + base64，纯 ASCII）。
+  static String compressedPayloadOf(Map<String, dynamic> json) {
+    final rawBytes = utf8.encode(jsonEncode(json));
+    return '$compressedMagic${base64Encode(GZipEncoder().encodeBytes(Uint8List.fromList(rawBytes), level: 9))}';
+  }
+
+  /// 课程表的二维码分享内容：小数据为单张静态二维码，
+  /// 超过 [qrStaticMaxLength] 时拆成可循环播放的动态二维码帧。
+  static QrShareCode qrShareCode(Schedule schedule, List<Course> courses) =>
+      qrShareCodeOf(_compact(schedule, courses));
+
+  /// 任意课途 JSON 的二维码分享内容。
+  static QrShareCode qrShareCodeOf(Map<String, dynamic> json) {
+    final payload = compressedPayloadOf(json);
+    if (payload.length <= qrStaticMaxLength) {
+      return QrShareCode(payload: payload, frames: [payload]);
+    }
+    final batchId = _batchIdOf(payload);
+    final total = (payload.length / qrFrameChunkSize).ceil();
+    final frames = <String>[
+      for (var i = 0; i < total; i++)
+        '$_dynamicPrefix$batchId:$i:$total:'
+            '${payload.substring(
+              i * qrFrameChunkSize,
+              i * qrFrameChunkSize + qrFrameChunkSize > payload.length
+                  ? payload.length
+                  : i * qrFrameChunkSize + qrFrameChunkSize,
+            )}',
+    ];
+    return QrShareCode(payload: payload, frames: frames);
+  }
+
+  /// 载荷批次的短标识（FNV-1a 32 位），用于区分不同课程表的动态帧。
+  static String _batchIdOf(String payload) {
+    var hash = 0x811c9dc5;
+    for (final unit in payload.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0xffffffff;
+    }
+    return hash.toRadixString(16).padLeft(8, '0');
+  }
+
+  /// 解析一帧动态二维码；不是动态帧时返回 null。
+  static ({String batchId, int index, int total, String chunk})?
+      parseDynamicFrame(String raw) {
+    if (!raw.startsWith(_dynamicPrefix)) return null;
+    // 载荷本身含冒号（如 classpath:gz:），只按前 4 个冒号切分字段，
+    // 剩余部分整体作为该帧携带的数据块。
+    final parts = raw.substring(_dynamicPrefix.length).split(':');
+    if (parts.length < 4) return null;
+    final batchId = parts[0];
+    final index = int.tryParse(parts[1]);
+    final total = int.tryParse(parts[2]);
+    final chunk = parts.sublist(3).join(':');
+    if (batchId.isEmpty ||
+        index == null ||
+        total == null ||
+        total <= 0 ||
+        index < 0 ||
+        index >= total ||
+        chunk.isEmpty) {
+      return null;
+    }
+    return (batchId: batchId, index: index, total: total, chunk: chunk);
   }
 
   /// 把二维码内容还原为 JSON（自动处理 gzip 压缩），失败返回 null。
@@ -356,7 +491,7 @@ class ScheduleShareService {
             Building(
               name: (b as Map)['n'] as String,
               periodTimes: [
-                for (final p in ((b as Map)['pt'] as List? ?? []))
+                for (final p in (b['pt'] as List? ?? []))
                   PeriodTime(
                     startPeriod: (p as List)[0] as int,
                     endPeriod: p[1] as int,
@@ -435,39 +570,53 @@ class ScheduleShareService {
 
   /// 从图片字节解码二维码，返回二维码原始内容；失败返回 null。
   ///
-  /// 依次尝试多种预处理 / 二值化组合（放大、反色、全局/混合二值化），
-  /// 任一组合成功即返回，尽量兼容不同来源的二维码图片。
+  /// 普通静态图片直接返回唯一内容；动态 GIF 逐帧识别并收集，集齐后返回
+  /// 拼合的完整载荷；单帧二维码内容保持原样返回。
   static Future<String?> qrContentFromImageBytes(Uint8List bytes) async {
     try {
-      var decoded = img.decodeImage(bytes);
+      final decoded = img.decodeImage(bytes);
       if (decoded == null) return null;
-      // 过大的图片先等比缩小，加快灰度转换与解码速度。
-      decoded = _downscale(decoded, 1600);
-
-      final variants = <img.Image>[decoded];
-      // 码点偏小 / 密集时放大重试，通常能显著提高识别率。
-      if (decoded.width < 1600 && decoded.height < 1600) {
-        variants.add(
-          img.copyResize(
-            decoded,
-            width: decoded.width * 2,
-            height: decoded.height * 2,
-            interpolation: img.Interpolation.nearest,
-          ),
-        );
-      }
-      for (final im in variants) {
-        final normal = _decodeQr(im, hybrid: true, invert: false);
-        if (normal != null) return normal;
-        final inverted = _decodeQr(im, hybrid: true, invert: true);
-        if (inverted != null) return inverted;
-        final global = _decodeQr(im, hybrid: false, invert: false);
-        if (global != null) return global;
+      final collector = DynamicQrCollector();
+      final frames = decoded.frames.isEmpty ? [decoded] : decoded.frames;
+      for (final frame in frames) {
+        final raw = _decodeQrFromSingleFrame(frame);
+        if (raw == null) continue;
+        final dynamicFrame = parseDynamicFrame(raw);
+        if (dynamicFrame == null) return raw;
+        final assembled = collector.add(raw);
+        if (assembled != null) return assembled;
       }
       return null;
     } catch (_) {
       return null;
     }
+  }
+
+  /// 对单帧图片尝试多种预处理 / 二值化组合，返回二维码原始内容。
+  static String? _decodeQrFromSingleFrame(img.Image frame) {
+    // 过大的图片先等比缩小，加快灰度转换与解码速度。
+    final decoded = _downscale(frame, 1600);
+    final variants = <img.Image>[decoded];
+    // 码点偏小 / 密集时放大重试，通常能显著提高识别率。
+    if (decoded.width < 1600 && decoded.height < 1600) {
+      variants.add(
+        img.copyResize(
+          decoded,
+          width: decoded.width * 2,
+          height: decoded.height * 2,
+          interpolation: img.Interpolation.nearest,
+        ),
+      );
+    }
+    for (final im in variants) {
+      final normal = _decodeQr(im, hybrid: true, invert: false);
+      if (normal != null) return normal;
+      final inverted = _decodeQr(im, hybrid: true, invert: true);
+      if (inverted != null) return inverted;
+      final global = _decodeQr(im, hybrid: false, invert: false);
+      if (global != null) return global;
+    }
+    return null;
   }
 
   /// 对单张图片做一次二维码解码；[invert] 表示是否反色（白码黑底）。
@@ -559,28 +708,90 @@ class ScheduleShareService {
     return img.encodePng(im);
   }
 
+  /// 批量绘制多帧二维码 PNG：所有帧统一模块大小与画布尺寸，避免播放时抖动。
+  ///
+  /// 参数含义与 [renderQrPng] 相同；任一帧无法编码时返回 null。
+  static List<Uint8List>? renderQrPngs(
+    List<String> payloads, {
+    double size = 260,
+    double quiet = 20,
+    int scale = 3,
+  }) {
+    if (payloads.isEmpty) return null;
+    if (payloads.length == 1) {
+      final png = renderQrPng(
+        payloads.first,
+        size: size,
+        quiet: quiet,
+        scale: scale,
+      );
+      return png == null ? null : [png];
+    }
+    final qrImages = <QrImage>[];
+    var maxModules = 0;
+    for (final payload in payloads) {
+      QrCode? code;
+      for (final ecl in const [
+        QrErrorCorrectLevel.L,
+        QrErrorCorrectLevel.M,
+        QrErrorCorrectLevel.Q,
+        QrErrorCorrectLevel.H,
+      ]) {
+        try {
+          code = QrCode.fromData(data: payload, errorCorrectLevel: ecl);
+          break;
+        } catch (_) {}
+      }
+      if (code == null) return null;
+      final qr = QrImage(code);
+      if (qr.moduleCount > maxModules) maxModules = qr.moduleCount;
+      qrImages.add(qr);
+    }
+    final qpx = (quiet * scale).round();
+    final modulePx = ((size * scale) / maxModules).floor();
+    if (modulePx < 2) return null;
+    final side = maxModules * modulePx + qpx * 2;
+    final result = <Uint8List>[];
+    for (final qrImage in qrImages) {
+      final n = qrImage.moduleCount;
+      final offset = ((side - n * modulePx) / 2).floor();
+      final im = img.Image(width: side, height: side);
+      img.fill(im, color: img.ColorRgb8(255, 255, 255));
+      for (var y = 0; y < n; y++) {
+        for (var x = 0; x < n; x++) {
+          if (qrImage.isDark(y, x)) {
+            img.fillRect(
+              im,
+              x1: offset + x * modulePx,
+              y1: offset + y * modulePx,
+              x2: offset + (x + 1) * modulePx - 1,
+              y2: offset + (y + 1) * modulePx - 1,
+              color: img.ColorRgb8(0, 0, 0),
+            );
+          }
+        }
+      }
+      result.add(img.encodePng(im));
+    }
+    return result;
+  }
+
   /// 分享卡片与二维码的统一渲染参数：二维码逻辑尺寸 [qrRenderSize]、
   /// 静区 [qrQuiet]，均以 [qrScale] 倍分辨率输出。
   static const double qrRenderSize = 260;
   static const double qrQuiet = 20;
   static const int qrScale = 3;
 
-  /// 离屏绘制「分享卡片」PNG：顶部课途图标 + 名称，中部二维码，底部提示。
+  /// 离屏绘制分享卡片的底图（不含二维码），返回 PNG 与二维码贴图位置。
   ///
-  /// [qrPng] 必须是 [renderQrPng] 在 `size: qrRenderSize, quiet: qrQuiet,
-  /// scale: qrScale` 下的输出（页面展示与导出共用同一张图）。
-  /// 文字 / 图标用 Flutter Canvas 绘制、按 [qrScale] 倍输出，
-  /// 二维码用 image 库绘制后原像素合成，保证图片里的二维码能被 zxing 解码。
-  /// 绘制失败返回 null。
-  static Future<Uint8List?> renderShareCardPng({
-    required Uint8List qrPng,
+  /// 文字 / 图标用 Flutter Canvas 绘制、按 [qrScale] 倍输出；二维码区域
+  /// 留白，由调用方把 image 库绘制的二维码原像素合成进去。
+  static Future<({Uint8List png, int qrX, int qrY})?>
+      _renderShareCardBase({
     required String title,
     required String subtitle,
     required String tip,
   }) async {
-    final qrDecoded = img.decodeImage(qrPng);
-    if (qrDecoded == null) return null;
-
     final scale = qrScale.toDouble();
     const w = 380.0;
     const pad = 16.0;
@@ -710,17 +921,98 @@ class ScheduleShareService {
     iconImage.dispose();
     final cardPng = data?.buffer.asUint8List();
     if (cardPng == null) return null;
+    return (
+      png: cardPng,
+      qrX: (qrX * scale).round(),
+      qrY: (qrY * scale).round(),
+    );
+  }
 
-    // 把二维码 PNG（含静区）合成到预留区域。
-    final base = img.decodeImage(cardPng);
+  /// 离屏绘制「分享卡片」PNG：顶部课途图标 + 名称，中部二维码，底部提示。
+  ///
+  /// [qrPng] 必须是 [renderQrPng] / [renderQrPngs] 在
+  /// `size: qrRenderSize, quiet: qrQuiet, scale: qrScale` 下的输出。
+  /// 绘制失败返回 null。
+  static Future<Uint8List?> renderShareCardPng({
+    required Uint8List qrPng,
+    required String title,
+    required String subtitle,
+    required String tip,
+  }) async {
+    final qrDecoded = img.decodeImage(qrPng);
+    if (qrDecoded == null) return null;
+    final layout = await _renderShareCardBase(
+      title: title,
+      subtitle: subtitle,
+      tip: tip,
+    );
+    if (layout == null) return null;
+    final base = img.decodeImage(layout.png);
     if (base == null) return null;
     img.compositeImage(
       base,
       qrDecoded,
-      dstX: (qrX * scale).round(),
-      dstY: (qrY * scale).round(),
+      dstX: layout.qrX,
+      dstY: layout.qrY,
     );
     return img.encodePng(base);
+  }
+
+  /// 离屏绘制动态「分享卡片」GIF：版式与 [renderShareCardPng] 一致，
+  /// 中部二维码逐帧切换并无限循环播放。
+  ///
+  /// [qrPngs] 必须是 [renderQrPngs] 在 `size: qrRenderSize, quiet: qrQuiet,
+  /// scale: qrScale` 下的输出，尺寸统一。所有帧共用同一套调色板，
+  /// 避免文字和图标在二维码切换时闪烁。绘制失败返回 null。
+  static Future<Uint8List?> renderShareCardGif({
+    required List<Uint8List> qrPngs,
+    required String title,
+    required String subtitle,
+    required String tip,
+    int frameDurationMs = 800,
+  }) async {
+    if (qrPngs.isEmpty) return null;
+    final qrImages = <img.Image>[];
+    for (final png in qrPngs) {
+      final decoded = img.decodeImage(png);
+      if (decoded == null) return null;
+      qrImages.add(decoded);
+    }
+    final layout = await _renderShareCardBase(
+      title: title,
+      subtitle: subtitle,
+      tip: tip,
+    );
+    if (layout == null) return null;
+    final base = img.decodeImage(layout.png);
+    if (base == null) return null;
+
+    // 用第一帧建立统一调色板（含二维码纯黑纯白与文字/图标颜色）。
+    final first = base.clone();
+    img.compositeImage(first, qrImages.first, dstX: layout.qrX, dstY: layout.qrY);
+    final quantizer = img.OctreeQuantizer(first, numberOfColors: 64);
+    final delayCs = (frameDurationMs / 10).round().clamp(2, 65535);
+    final encoder = img.GifEncoder(
+      delay: delayCs,
+      repeat: 0,
+      dither: img.DitherKernel.none,
+    );
+    for (final qrImage in qrImages) {
+      final frame = base.clone();
+      img.compositeImage(
+        frame,
+        qrImage,
+        dstX: layout.qrX,
+        dstY: layout.qrY,
+      );
+      final indexed = img.ditherImage(
+        frame,
+        quantizer: quantizer,
+        kernel: img.DitherKernel.none,
+      );
+      encoder.addFrame(indexed, duration: delayCs);
+    }
+    return encoder.finish();
   }
 
   /// 等比缩小图片，使长边不超过 [maxSide]。

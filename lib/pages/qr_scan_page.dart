@@ -19,6 +19,7 @@ class _QrScanPageState extends State<QrScanPage> {
     formats: const [BarcodeFormat.qrCode],
     detectionSpeed: DetectionSpeed.noDuplicates,
   );
+  final DynamicQrCollector _collector = DynamicQrCollector();
   bool _handled = false;
 
   /// 正在从相册选图/解码：期间暂停扫码与重复触发。
@@ -29,9 +30,34 @@ class _QrScanPageState extends State<QrScanPage> {
     for (final b in capture.barcodes) {
       final raw = b.rawValue;
       if (raw == null || raw.isEmpty) continue;
+      _acceptRaw(raw);
+      if (_handled) return;
+    }
+  }
+
+  /// 接收一次扫码内容：普通二维码立即返回；动态二维码逐帧收集，
+  /// 集齐全部帧后拼合返回。
+  void _acceptRaw(String raw) {
+    if (_handled) return;
+    final frame = ScheduleShareService.parseDynamicFrame(raw);
+    if (frame == null) {
       _handled = true;
       Navigator.pop(context, raw);
       return;
+    }
+    final beforeBatch = _collector.batchId;
+    final beforeTotal = _collector.total;
+    final beforeReceived = _collector.received;
+    final assembled = _collector.add(raw);
+    if (assembled != null) {
+      _handled = true;
+      Navigator.pop(context, assembled);
+      return;
+    }
+    if (beforeBatch != _collector.batchId ||
+        beforeTotal != _collector.total ||
+        beforeReceived != _collector.received) {
+      setState(() {});
     }
   }
 
@@ -54,7 +80,7 @@ class _QrScanPageState extends State<QrScanPage> {
       if (content == null) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
-          ..showSnackBar(const SnackBar(content: Text('图片中未识别到有效的二维码')));
+          ..showSnackBar(const SnackBar(content: Text('图片中未识别到完整的二维码')));
         return;
       }
       _handled = true;
@@ -107,14 +133,43 @@ class _QrScanPageState extends State<QrScanPage> {
               ),
             ),
           ),
-          const Positioned(
+          if (_collector.total > 1)
+            Positioned(
+              left: 32,
+              right: 32,
+              bottom: 84,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  LinearProgressIndicator(
+                    value: _collector.received / _collector.total,
+                    minHeight: 4,
+                    backgroundColor: Colors.white24,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    '动态二维码：已接收 ${_collector.received}/${_collector.total}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: AppTypography.body,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Positioned(
             bottom: 24,
             left: 0,
             right: 0,
             child: Text(
-              '将二维码对准取景框',
+              _collector.total > 1 ? '请保持取景框对准，稍候完成' : '将二维码对准取景框',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white, fontSize: AppTypography.body),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: AppTypography.body,
+              ),
             ),
           ),
           // 左下角：从相册选图解码。
@@ -123,7 +178,7 @@ class _QrScanPageState extends State<QrScanPage> {
             bottom: 16,
             child: FloatingActionButton.small(
               heroTag: 'qr_gallery',
-              tooltip: '从相册选择图片',
+              tooltip: '从相册选择图片或 GIF',
               onPressed: (_handled || _picking) ? null : _pickFromGallery,
               child: _picking
                   ? const SizedBox(
